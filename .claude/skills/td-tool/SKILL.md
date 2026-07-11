@@ -23,6 +23,7 @@ CLI = `/Users/tozangenki/Documents/dev/toeloom/.venv/bin/toeloom`、
 | `recipes.py` | **検証済みパターン**(instancing/feedback/orbit_cam/render/COMP出力/audio_bands/movie/OSC/MIDI/GLSL/text/ABデッキ/beat/**logic_comp+command_buttons=MVVM**)。罠はコードに封じ込め済み — 手書きの前にまず見る | — |
 | `compose.compose()` | モジュールを親COMPにネスト+wires配線+exports公開 | — |
 | `toeloom harvest` | TDビルド更新時のカタログ再収穫+差分レポート(build が不一致を検知したら) | 起動 |
+| `toeloom livesync out.toe` / `mcp.exec_python()` | **唯一の TD-open コマンド**: 開いている TD を保存→動かしたつまみを回収(下記「ライブ微調整」) | **開いている TD** |
 
 **fail-closed が既定**: lint エラーでビルドは止まる(`--force`)、TDビルド不一致も止まる(`--allow-build-mismatch`)、ユーザーの TD が起動中なら TD を使う操作は自動で拒否/スキップされる。stale 掃除・toe* の exit 1 対策・式の quote・型トークン正規化(create名も可)は全部ツール側で処理済み — 覚える必要はない。
 
@@ -83,6 +84,21 @@ CLI = `/Users/tozangenki/Documents/dev/toeloom/.venv/bin/toeloom`、
 6. **見た目が仕様の一部なら `toeloom snap`** — 序盤と後半(f30,150 等)を撮り、画像を Read で見て意図と照合。消えていたら中間 out を順に撮って原因 op を二分探索。数値判定は `toeloom png`。
 7. **エラーを読んで直す → 再ビルド**を無エラーになるまで(TDのエラー文がそのまま直し方を教える)。
 8. **正直に報告** — 何を補ったか、headless で確認できない箇所(エッジ発火・動き)を明示。
+
+## ライブ微調整 — TD を開いたまま [touchdesigner-mcp](https://github.com/8beeeaaat/touchdesigner-mcp) で往復
+
+生成(TD 使い捨て起動・spec が真実)とライブ操作(開いている TD を WebServer DAT 経由で触る)は責務が真逆で補完関係。開いている TD は touchdesigner-mcp の MCPツール(param get/set・ノードCRUD・Python実行)で操作する(`.mcp.json` 設定済み・既定 port 9981)。
+
+1. **同梱して生成**: `toeloom build spec.json out.toe --mcp ~/apps/touchdesigner-mcp-td` — `mcp_webserver_base` COMP を external tox 参照で同梱(`.toe` に焼かない)。tox は [releases](https://github.com/8beeeaaat/touchdesigner-mcp/releases/latest) の `touchdesigner-mcp-td.zip` を展開して置いておく(`$TD_MCP_TOX` でも指せる)。
+2. **TD で開いてライブ微調整**: 人がつまみを触る/AI が MCP ツールで param を追い込む。
+3. **回収**: `toeloom livesync out.toe` — 開いている TD に `project.save()` を打ち込み(**保存先パス照合つき** — 別プロジェクトの誤収穫は中断)、動かしたつまみを kwarg 名つきで回収 → アーキタイプ引数/既定値に書き戻して以後の生成に焼き込む。
+
+**注意点2つ(運用の前提)**:
+
+- **モード分離**: build/verify/snap/probe は TD 起動中は拒否される(プロセスガード)。生成・検証は TD を閉じて、微調整は開いて、の2モードを行き来する。ライブ中に使えるのは `livesync` だけ。
+- **バージョンゲート**: touchdesigner-mcp は毎ツール呼び出しで tox↔server のバージョン一致を検査し、不一致は即失敗。npx の server が上がったら zip も取り直して**展開フォルダごと**差し替える(tox は隣の `modules/` を相対参照 — フォルダ構造を崩さない。external tox 参照なので生成済み .toe にも自動で追従)。
+
+(knobs 回収は .toe ingest に乗るため、ingest 移植までは td-json-net の `toedir/knobs.py` へ自動ブリッジ — 位置は `$TD_JSON_NET` で上書き可。)
 
 ## spec クックブック
 
