@@ -70,7 +70,7 @@ CLI = `/Users/tozangenki/Documents/dev/toeloom/.venv/bin/toeloom`、
 | **Command** | 入力→Model の**唯一の**逆方向経路: ボタン/OSC/MIDI → chopexec → `op('../logic').Method()` | `command_buttons()` |
 
 - ロジックが数百行に育ったら Model の中で Clean Architecture の依存規則を適用: 純粋 Python を `external` .py に出し(**TD 非依存=単体テスト可能**)、TD API に触る面を Extension に薄く残す。
-- 実例: `toeloom/tests/test_integration.py` の `build_mvvm_spec()`(Model→VM→View の伝播・Command 信号経路まで実機検証済み)。
+- 実例: `toeloom/tests/test_integration.py` の `build_mvvm_spec()`(最小形)と `toeloom/examples/statecross/`(状態機械+動画クロスフェード — absTime 計算の Cross プロパティで**フェードを snap で機械検証できる**実戦形)。
 
 ## ループ(毎回これを回す)
 
