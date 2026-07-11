@@ -40,13 +40,105 @@ def local_ctrl(target="../control", node="ctrl", tile=None):
 def control_panel(node, params, page="Control", tile=None):
     """Control-panel COMP with custom params (+ a Parameter CHOP mirror for
     inspection). Consumers pull from here via local_ctrl(). `params` is a
-    list of cparm dicts (see sidecar.py)."""
+    list of cparm dicts (see sidecar.py).
+
+    Encoded trap (probed live): for a child watching its OWN parent COMP,
+    `ops="."` silently watches the Parameter CHOP itself (zero channels) —
+    '.' means the op, not the container. Use '../<parent name>' (both TD and
+    spec.lint resolve it to the same node; bare '..' works in TD but lint
+    reads it differently)."""
+    bare = str(node).strip("/").split("/")[-1]
     return _tiled({"node": node, "type": "COMP:base",
                    "cparm_spec": {"page": page, "params": params},
                    "role": "control panel (cparm home)",
                    "children": [{"node": "cpout", "type": "CHOP:par", "tile": [0, 0],
-                                 "params": {"ops": ".", "custom": 1, "builtin": 0},
+                                 "params": {"ops": "../" + bare, "custom": 1, "builtin": 0},
                                  "role": "mirror own cparms as channels (inspection)"}]}, tile)
+
+
+# ---------------------------------------------------------------- MVVM: model + commands
+def logic_comp(node, class_name, code, external=None, state_rows=None, tile=None):
+    """The MODEL of an MVVM-structured show: a COMP holding the domain logic
+    as a promoted Extension class (+ an optional `state` Table DAT).
+
+    MVVM mapping for TD (see the td-tool skill for the full picture):
+      Model      = this COMP. Promoted methods (capitalized) are the use
+                   cases; internal state lives in self / the state table.
+                   It references NOTHING in the view modules.
+      ViewModel  = a control_panel() (+ out_chop / 1x1 TOPs) exposing state
+                   as bindable signals.
+      View       = generator/mix/post modules that only BIND (local_ctrl,
+                   wires, exprs) — they never call methods.
+      Command    = command_buttons() (or OSC/MIDI -> chopexec) — the only
+                   path from input back into the Model.
+
+    `code` is the class body; big logic goes in `external` (a .py the DAT
+    loads — testable without TD, which is the Clean-Architecture payoff:
+    keep the pure logic TD-free and the TD-touching surface thin).
+    Verification note: only promoted methods/properties are visible from
+    outside (`op('logic').Tick()`); raw self attributes raise AttributeError."""
+    dat = {"node": class_name, "type": "DAT:text", "code": code,
+           "role": "extension class body (the domain logic)"}
+    if external:
+        dat["external"] = external
+    kids = [dat]
+    if state_rows is not None:
+        kids.append({"node": "state", "type": "DAT:table",
+                     "table_spec": {"rows": state_rows},
+                     "role": "model state (persisted per save)"})
+    return _tiled({"node": node, "type": "COMP:base",
+                   "extensions": [{"object": "op('./%s').module.%s(me)" % (class_name, class_name),
+                                   "promote": True}],
+                   "children": kids,
+                   "role": "model: domain logic (promoted methods = use cases)"}, tile)
+
+
+def command_buttons(node, buttons, target="../logic", page="Commands", tile=None):
+    """MVVM COMMAND binding: custom Pulse buttons that dispatch to the Model's
+    promoted methods. `buttons` = list of method names (each becomes a Pulse
+    param calling `op(target).<Name>()`; names follow the cparm rule: leading
+    capital, lowercase after). Encoded traps (all found live):
+      - **DAT:parexec does NOT dispatch onPulse for custom buttons** (native
+        or synthesized — the DAT type is the problem). The working pattern is
+        CHOP:par (Pulse -> channel) + DAT:chopexec (onOffToOn -> method).
+      - the Parameter CHOP watches its own parent COMP via
+        **ops='../<name>'** — ops='.' is the CHOP itself (zero channels,
+        probed live), and bare '..' resolves differently in TD vs lint.
+      - chopexec's `valuechange` toggle defaults ON — an event toggle without
+        its callback errors at runtime (invisible to load-verification), so
+        it is forced off and every standard callback gets a stub.
+      - the signal path IS headless-verifiable: `par.<Name>.pulse()` drives
+        the CHOP channel 0->1 (only the final onOffToOn dispatch is GUI-only).
+      - heavy I/O in a handler blocks the frame — defer with
+        `run('...', delayFrames=N)` inside the method instead."""
+    for b in buttons:
+        if not (b[:1].isupper() and b[1:] == b[1:].lower()):
+            raise ValueError("command_buttons: %r must be leading-capital, "
+                             "lowercase after (TD rejects inner capitals)" % b)
+    code = (
+        "def onOffToOn(channel, sampleIndex, val, prev):\n"
+        "\tgetattr(op(%r), channel.name)()\n"
+        "\treturn\n\n"
+        "def onWhileOn(channel, sampleIndex, val, prev):\n\treturn\n\n"
+        "def onOnToOff(channel, sampleIndex, val, prev):\n\treturn\n\n"
+        "def onWhileOff(channel, sampleIndex, val, prev):\n\treturn\n\n"
+        "def onValueChange(channel, sampleIndex, val, prev):\n\treturn\n" % target)
+    return _tiled({
+        "node": node, "type": "COMP:base",
+        "cparm_spec": {"page": page,
+                       "params": [{"name": b, "type": "Pulse"} for b in buttons]},
+        "role": "commands: Pulse buttons -> Model methods (the only input->Model path)",
+        "children": [
+            {"node": "btns", "type": "CHOP:par",
+             "params": {"ops": "../" + str(node).strip("/").split("/")[-1],
+                        "parameters": " ".join(buttons),
+                        "custom": 1, "builtin": 0},
+             "role": "Pulse params as channels (headless-verifiable via .pulse())"},
+            {"node": "dispatch", "type": "DAT:chopexec",
+             "params": {"chop": "btns", "offtoon": 1, "valuechange": 0},
+             "code": code,
+             "role": "0->1 edge -> op(target).<ChannelName>() (stubs prevent runtime errors)"},
+        ]}, tile)
 
 
 # ---------------------------------------------------------------- instancing

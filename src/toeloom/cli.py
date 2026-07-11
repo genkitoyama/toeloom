@@ -63,7 +63,8 @@ def cmd_verify(args):
                else VERIFY_SNIPPET)
     res = verify_toe(args.toe, snippet, timeout=args.timeout)
     print(json.dumps(res, indent=1, ensure_ascii=False))
-    bad = res.get("node_errors") or "error" in res
+    # "raw" = the snippet crashed (traceback) or wrote non-JSON — not a pass
+    bad = res.get("node_errors") or "error" in res or "raw" in res
     return 1 if bad else 0
 
 

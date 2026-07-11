@@ -82,5 +82,59 @@ class TestComposedShow(unittest.TestCase):
         self.assertEqual(errs, [])
 
 
+EXT_CODE = (
+    "class ShowExt:\n"
+    "\tdef __init__(self, o):\n"
+    "\t\tself.ownerComp = o\n"
+    "\t@property\n"
+    "\tdef Cue(self):\n"
+    "\t\treturn int(self.ownerComp.op('state')[0, 1])\n"
+    "\tdef Fire(self):\n"
+    "\t\tself.ownerComp.op('state')[0, 1] = self.Cue + 1\n"
+    "\tdef Reset(self):\n"
+    "\t\tself.ownerComp.op('state')[0, 1] = 0\n")
+
+
+def build_mvvm_spec():
+    """A minimal MVVM show: Model (logic+state) / Command (buttons) /
+    ViewModel (state signals + user knobs) / View (binds only)."""
+    logic = R.logic_comp("logic", "ShowExt", EXT_CODE, state_rows=[["cue", "0"]])
+    commands = R.command_buttons("commands", ["Fire", "Reset"], target="../logic")
+    knobs = R.control_panel("control", [
+        {"name": "Brightness", "type": "Float", "default": 1.0, "min": 0, "max": 2}])
+    state = {"node": "state", "type": "COMP:base", "children": [   # ViewModel signals
+        {"node": "val", "type": "CHOP:constant",
+         "params": {"const0name": "cue",
+                    "const0value": {"expr": "op('../logic').Cue", "default": 0}}},
+        R.out_chop("cueOut", "val"),
+    ]}
+    hud = {"node": "hud", "type": "COMP:base", "children": [       # View: binds only
+        {"node": "cueIn", "type": "CHOP:in"},
+        R.local_ctrl(),
+        R.text_top("label", w=640, h=360),
+        {"node": "lev", "type": "TOP:level", "inputs": {"0": "label"},
+         "params": {"opacity": {"expr": "op('ctrl')['Brightness']", "default": 1}}},
+        R.out_top("out1", "lev"),
+    ]}
+    hud["children"][2]["params"]["text"] = {
+        "expr": "'CUE %d' % int(op('cueIn')[0])", "default": "CUE 0"}
+    return compose("mvvm", [logic, commands, knobs, state, hud],
+                   wires=[{"to": "hud", "in": "cueIn", "from": "state/cueOut"}],
+                   exports=["hud/out1"])
+
+
+class TestMvvmShow(unittest.TestCase):
+    def test_lints_clean(self):
+        spec = build_mvvm_spec()
+        errs = S.errors(S.lint(spec))
+        self.assertEqual(errs, [], S.format_issues(errs))
+
+    def test_view_never_calls_model(self):
+        # the View binds to ViewModel signals; no op('../logic') refs in hud
+        spec = build_mvvm_spec()
+        hud = [c for c in spec["add"][0]["children"] if c["node"] == "hud"][0]
+        self.assertNotIn("logic", str(hud))
+
+
 if __name__ == "__main__":
     unittest.main()

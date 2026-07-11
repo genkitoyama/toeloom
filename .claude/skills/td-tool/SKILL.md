@@ -20,7 +20,7 @@ CLI = `/Users/tozangenki/Documents/dev/toeloom/.venv/bin/toeloom`、
 | `toeloom snap out.toe /path/top --frames 30,150` / `snap.snap()` | **見た目の自己検証**: 実TDでNフレーム回しTOP→PNG(+ピクセル統計)。1起動で複数フレーム | 起動 |
 | `toeloom png x.png` / `png.stats/sample/mean_abs_diff` | PNG ピクセル実測。白飛び/全消え/mono化は**必ずこれで測る**(目視・バイト長は誤診断) | 不要 |
 | `toeloom probe probe.py` / `td.run_in_td()` | API/挙動を実機に聞く(`run(OUT)` を素の scaffold で実行) | 起動 |
-| `recipes.py` | **検証済みパターン**(instancing/feedback/orbit_cam/render/COMP出力/audio_bands/movie/OSC/MIDI/GLSL/text/ABデッキ/beat)。罠はコードに封じ込め済み — 手書きの前にまず見る | — |
+| `recipes.py` | **検証済みパターン**(instancing/feedback/orbit_cam/render/COMP出力/audio_bands/movie/OSC/MIDI/GLSL/text/ABデッキ/beat/**logic_comp+command_buttons=MVVM**)。罠はコードに封じ込め済み — 手書きの前にまず見る | — |
 | `compose.compose()` | モジュールを親COMPにネスト+wires配線+exports公開 | — |
 | `toeloom harvest` | TDビルド更新時のカタログ再収穫+差分レポート(build が不一致を検知したら) | 起動 |
 
@@ -57,6 +57,20 @@ CLI = `/Users/tozangenki/Documents/dev/toeloom/.venv/bin/toeloom`、
 **規模の目安**: 「音に反応するVJ」の1行 → 入力1+分析2+変調1+生成4-5+イベント1+合成1+ポスト1+制御1 = **10〜12モジュール / 100+ op**。生成層で迷ったら「3D / 2D形状 / データ可視化 / 背景」の4系統、分析層で迷ったら「帯域(連続)+ビート(イベント)」の両方。
 
 **土台はレシピ、個性は自由形**: 分析/合成/ポスト/制御は recipes で済ませ、浮いた往復予算を「その作品の署名になる1〜2モジュール」(自由形 spec / `glsl_top` / `code`)に投資する。意図に固有の名詞があるとき(「和風」「書道のにじみ」等)は最低1モジュールをレシピ外で作る。実機検証を通った新パターンは recipes へ**昇格**する(そのとき対応するチェックリスト項目はこのファイルから削る — SKILL は生きている罠だけを載せる)。
+
+## COMP 構成 — 状態を持つ作品は MVVM で組む
+
+キュー/モード/シーン等の**状態を持つ**作品は MVVM を TD 方言で適用する。TD の cook・式・Parameter CHOP は**データバインディングそのもの**なので MVVM が最も自然(MVP の「Presenter が View を命令的に更新」は cook と喧嘩する)。状態の無い小品には適用しない(層を増やすだけ)。
+
+| MVVM | TD 実装 | recipe |
+|---|---|---|
+| **Model** | logic COMP: promoted Extension(メソッド=ユースケース)+ state Table DAT。**View 側を一切参照しない** | `logic_comp()` |
+| **ViewModel** | Model 状態とユーザーつまみを**バインド可能な信号**に変換: cparm(双方向つまみ)/ 式付き CHOP→`out_chop`(連続)/ 1x1 TOP(イベント) | `control_panel()` + 式付き Constant CHOP |
+| **View** | 生成/合成/ポスト/出力モジュール群。**バインドするだけ**(`local_ctrl`/wires/式)— メソッドを呼ばない・logic を参照しない | 生成系 recipes |
+| **Command** | 入力→Model の**唯一の**逆方向経路: ボタン/OSC/MIDI → chopexec → `op('../logic').Method()` | `command_buttons()` |
+
+- ロジックが数百行に育ったら Model の中で Clean Architecture の依存規則を適用: 純粋 Python を `external` .py に出し(**TD 非依存=単体テスト可能**)、TD API に触る面を Extension に薄く残す。
+- 実例: `toeloom/tests/test_integration.py` の `build_mvvm_spec()`(Model→VM→View の伝播・Command 信号経路まで実機検証済み)。
 
 ## ループ(毎回これを回す)
 
@@ -114,7 +128,7 @@ res = build_and_verify(spec, "show.toe", verify_snippet)   # lint error なら b
 2. **COMP出力を外から配線**するには source = `COMP名/out1`(内部 Out op への深いパス)。`COMP名` だけは "Not enough sources"。COMP の出力は `out_top`/`out_chop`(Out op)で公開 — 内部 Null を指すと無接続。
 3. **CHOP はパスから引けない**(Select CHOP に `chop` param は無い)→ 配線か `local_ctrl`(Parameter CHOP)。Select **TOP** は `top` パスで引ける。
 4. **chopexec/timer のエッジ"発火"は headless で再現不可** → コールバックが呼ぶメソッドを**直接呼んで**状態を検証し、発火自体は対面確認として報告。OSC 受信だけは例外: 検証スニペット内から `socket` で 127.0.0.1 に送れば**実発火まで機械検証できる**。MIDI はデバイスが無く warning が出るのが正常(構造検証まで)。
-5. **カスタムPulseボタンに `DAT:parexec` は使わない**(onPulse が GUI で dispatch しない)。動く作法: `CHOP:par`(ops=対象COMP, parameters=ボタン名, custom on)で Pulse をチャンネル化 → `DAT:chopexec`(onOffToOn→`parent().Method()`, offtoon on)。信号経路は `par.Btn.pulse()` で headless 検証可、最終 dispatch のみ対面。重いI/Oは `run('...', delayFrames=N)` で遅延。
+5. **カスタムPulseボタン→メソッド発火は `command_buttons()`**(parexec 不発/valuechange 罠/stub は封じ込め済み)。信号経路は `par.Btn.pulse()` で headless 検証可、最終 dispatch のみ対面。重いI/Oはメソッド内で `run('...', delayFrames=N)` に遅延。手書きするなら **parchop の `ops='.'` は自opを見る空振り**(正= `../<自COMP名>`; 実測でチャンネル0本)に注意。
 6. **Execute系DAT は、ONのイベントtoggleに対応コールバックが無いと実行時エラー**(load 検証では出ない=headless不可視)。①使わないイベントtoggleを明示 off(`DAT:chopexec` の `valuechange` は**既定ON**)、②全標準コールバックの stub を入れる。逆に **Execute DAT は使うイベントの on を忘れない**(`framestart` は既定off)。**外部API/HTTPは Web Client DAT の `reqmethod` を `get`** に(既定だと 403)。
 7. **状態表示は Str cparm より `TOP:text`→`TOP:out`(ノードサムネ)が TD流**。サムネは `comp.par.opviewer = './out1'`+`comp.viewer=True` — **`'out1'` 単体だと親ネットワークの同名opを拾う**(opviewer/parexec の `op`/parchop の `ops` 等の相対パス共通の罠。自COMPの子は `./`)。
 8. **`subprocess` は GUI アプリの PATH に Homebrew が無い** — 外部CLI(yt-dlp/ffmpeg等)は絶対パス候補で探し、`env['PATH']` に `/opt/homebrew/bin:/usr/local/bin` を足す。
@@ -124,6 +138,7 @@ res = build_and_verify(spec, "show.toe", verify_snippet)   # lint error なら b
 12. **生成系TOP(入力なし)は `outputresolution='custom'`+`resolutionw/h` 必須**(既定 'useinput' はプロジェクト既定に落ちる)。**非商用ライセンスは 1280x720 上限に黙ってクランプ** — 解像度切替の検証は上限内で。**pixel解像度と aspect は別メタデータ**: custom 解像度の fit には `outputaspect='resolution'` を明示(1x1由来チェーンは aspect 1:1 のまま=layout 系で正方形に潰れる)。
 13. 新規 **Table DAT は空行1つを持つ**ことがある(`numRows`=1, セル "")。`[0,0]` を使うなら必要に応じ seed。**メディアは空 file でロード可**(構造検証はプレースホルダで進める)。
 14. **promote された Extension は callable/property のみ外から見える**(生の self 属性は AttributeError → verify 全体が落ちる)。検証は promote メソッド/property 経由で。**自前 snap スニペットの `runs.kill()` や同一フレーム複数 save はハングする** — 複数時点の撮影は必ず `toeloom snap`。自己再スケジュールする Extension(Tick)は Auto トグルを 0 にして止める(Tick 自体は回してよい)。
+15. **headless verify(frames=0)で CHOP チャンネルを `op[...]` で読む前に、その CHOP を `cook(force=True)`**(onStart 時点は未 cook で None が返る — MVVM e2e で実測)。小さい CHOP なら安全(ハング罠は重い同期 cook の話)。param **式**の `.eval()` は依存を自動 cook するので不要。
 
 ## 検証スニペットの型
 

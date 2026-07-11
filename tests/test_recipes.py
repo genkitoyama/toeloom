@@ -63,6 +63,9 @@ class TestRefsLocal(unittest.TestCase):
         cp = R.control_panel("control", [{"name": "Spread", "type": "Float", "default": 5}])
         self.assertIn("cparm_spec", cp)
         self.assertEqual(cp["children"][0]["type"], "CHOP:par")
+        # ops='.' watched the mirror CHOP itself (latent bug inherited from the
+        # predecessor repo, exposed by the first real verify of this pattern)
+        self.assertEqual(cp["children"][0]["params"]["ops"], "../control")
 
     def test_outputs_are_out_ops_not_null(self):
         self.assertEqual(R.out_chop("o", "x")["type"], "CHOP:out")   # comp_inputs source needs Out op
@@ -284,3 +287,50 @@ class TestNewRecipesTileNone(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TestMvvmRecipes(unittest.TestCase):
+    def test_logic_comp_promotes_extension(self):
+        m = R.logic_comp("logic", "ShowExt", "class ShowExt:\n\tpass\n",
+                         state_rows=[["cue", "0"]])
+        self.assertEqual(m["extensions"][0]["object"],
+                         "op('./ShowExt').module.ShowExt(me)")
+        self.assertTrue(m["extensions"][0]["promote"])
+        by = {c["node"]: c for c in m["children"]}
+        self.assertEqual(by["ShowExt"]["type"], "DAT:text")
+        self.assertEqual(by["state"]["table_spec"]["rows"], [["cue", "0"]])
+
+    def test_logic_comp_external_py(self):
+        m = R.logic_comp("logic", "ShowExt", "class ShowExt:\n\tpass\n",
+                         external="show_ext.py")
+        by = {c["node"]: c for c in m["children"]}
+        self.assertEqual(by["ShowExt"]["external"], "show_ext.py")
+
+    def test_command_buttons_uses_parchop_not_parexec(self):
+        # parexec never dispatches onPulse for custom buttons (live finding);
+        # the working pattern is CHOP:par + DAT:chopexec
+        c = R.command_buttons("commands", ["Fire", "Reset"], target="../logic")
+        by = {k["node"]: k for k in c["children"]}
+        self.assertEqual(by["btns"]["type"], "CHOP:par")
+        # ops='.' is the CHOP itself (zero channels, probed live); the parent
+        # COMP is '../<name>'
+        self.assertEqual(by["btns"]["params"]["ops"], "../commands")
+        self.assertEqual(by["btns"]["params"]["parameters"], "Fire Reset")
+        self.assertEqual(by["dispatch"]["type"], "DAT:chopexec")
+        self.assertEqual(by["dispatch"]["params"]["offtoon"], 1)
+        # valuechange defaults ON and errors at runtime without its callback
+        self.assertEqual(by["dispatch"]["params"]["valuechange"], 0)
+        names = [p["name"] for p in c["cparm_spec"]["params"]]
+        self.assertEqual(names, ["Fire", "Reset"])
+
+    def test_command_buttons_stubs_all_callbacks(self):
+        c = R.command_buttons("commands", ["Fire"])
+        code = {k["node"]: k for k in c["children"]}["dispatch"]["code"]
+        for cb in ("onOffToOn", "onOnToOff", "onWhileOn", "onWhileOff", "onValueChange"):
+            self.assertIn(cb, code)
+        self.assertIn("getattr(op('../logic'), channel.name)()", code)
+
+    def test_command_buttons_rejects_bad_cparm_names(self):
+        with self.assertRaises(ValueError):
+            R.command_buttons("commands", ["fireNow"])     # no leading capital
+        with self.assertRaises(ValueError):
+            R.command_buttons("commands", ["FireNow"])     # inner capital
