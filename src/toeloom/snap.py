@@ -101,7 +101,10 @@ def snap(toe, tops, frames=60, outdir=None, timeout=120, realtime=False):
     if td.td_running():
         return {"skipped": "TouchDesigner is running; not launching a second instance"}
     toe = Path(toe)
-    outdir = Path(outdir) if outdir else toe.parent
+    # default next to the .toe but under build/snaps — keep the delivered
+    # directory free of intermediates. MUST be absolute: TD's save() resolves
+    # relative paths against ITS OWN cwd, not ours ("Error creating file").
+    outdir = (Path(outdir) if outdir else toe.parent / "build" / "snaps").resolve()
     outdir.mkdir(parents=True, exist_ok=True)
     frame_list = sorted({int(f) for f in (frames if isinstance(frames, (list, tuple, set))
                                           else [frames])})

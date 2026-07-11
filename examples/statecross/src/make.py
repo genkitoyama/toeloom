@@ -17,7 +17,7 @@ The crossfade is computed in Python from absTime (Model property `Cross`),
 not a Filter CHOP — time-evolving CHOPs don't advance headless, absTime
 exprs do, so the fade is verifiable in snaps AND identical live.
 
-    /Users/tozangenki/Documents/dev/toeloom/.venv/bin/python make.py
+    /Users/tozangenki/Documents/dev/toeloom/.venv/bin/python src/make.py
 """
 import json
 import sys
@@ -27,7 +27,8 @@ from toeloom import recipes as R
 from toeloom.compose import compose
 from toeloom.weave import build_and_verify
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent          # src/
+ROOT = HERE.parent                              # the delivered directory
 
 SAMPLE = "app.installFolder + '/Contents/Resources/tfs/Samples/Map/Nature/Movie.%d.mp4'"
 
@@ -175,7 +176,7 @@ def build_spec():
 
 
 if __name__ == "__main__":
-    out = str(HERE / "statecross.toe")
+    out = str(ROOT / "statecross.toe")
     res = build_and_verify(build_spec(), out,
                            (HERE / "verify_statecross.py").read_text(encoding="utf-8"))
     print(json.dumps({"build": {k: res["build"][k] for k in

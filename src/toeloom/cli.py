@@ -39,7 +39,8 @@ def cmd_build(args):
     try:
         rep = build_toe(spec, args.out, scaffold=args.scaffold,
                         auto_layout=not args.no_layout, force=args.force,
-                        allow_build_mismatch=args.allow_build_mismatch)
+                        allow_build_mismatch=args.allow_build_mismatch,
+                        builddir=args.builddir)
     except (WeaveError, RuntimeError) as e:
         print("BLOCKED: %s" % e)
         return 1
@@ -77,15 +78,21 @@ def cmd_snap(args):
     print(json.dumps(res, indent=1, ensure_ascii=False))
     if "skipped" in res or "error" in res:
         return 1
+    bad = False
     for top, entry in res.items():
-        paths = entry.get("pngs", {}).values() if "pngs" in entry else (
+        if not isinstance(entry, dict):
+            continue
+        paths = list(entry.get("pngs", {}).values()) if "pngs" in entry else (
             [entry["png"]] if "png" in entry else [])
+        if "error" in entry or not paths:      # a top that saved nothing = failure
+            bad = True
         for p in paths:
             try:
                 print(p, json.dumps(png.stats(p)))
             except Exception as e:
                 print(p, "stats failed: %s" % e)
-    return 0
+                bad = True
+    return 1 if bad else 0
 
 
 def cmd_png(args):
@@ -175,6 +182,8 @@ def main(argv=None):
                    help="build although installed TD != catalog build")
     p.add_argument("--no-layout", action="store_true",
                    help="skip auto-placement of tile-less nodes")
+    p.add_argument("--builddir",
+                   help="where intermediates live (default: <out dir>/build)")
     p.set_defaults(fn=cmd_build)
 
     p = sub.add_parser("verify", help="run a verify snippet against a .toe in headless TD")

@@ -76,10 +76,27 @@ def _survival_gate(out_toe, report):
     return {"expected": len(expected), "found": len(expected)}
 
 
+def _externals(spec):
+    """Relative `external` code file paths declared in the spec (the DAT loads
+    them relative to the .toe's folder at runtime)."""
+    out = []
+    for node in spec_mod.walk(spec).values():
+        ext = node.get("external")
+        if ext and not Path(ext).is_absolute():
+            out.append(ext)
+    return out
+
+
 def build_toe(spec, out_toe, scaffold=None, clean=True, auto_layout=True,
-              force=False, allow_build_mismatch=False):
+              force=False, allow_build_mismatch=False, builddir=None):
     """Build `spec` into a fresh `out_toe`. Returns a report dict; raises
-    WeaveError when a gate refuses. Does not mutate the caller's spec."""
+    WeaveError when a gate refuses. Does not mutate the caller's spec.
+
+    All intermediates (expanded .toe.dir/.toc, toecollapse .bkp backups,
+    authored cparm/table sidecars) live in `builddir` — default
+    `<out dir>/build/` — so the delivered directory holds only the .toe
+    (plus any `external` code files, which the .toe loads at runtime).
+    Pass builddir=out_toe.parent for the legacy build-in-place behavior."""
     issues = _lint_gate(spec, force)
     warnings = ["lint: " + spec_mod.format_issues([i]).split("\n")[0]
                 for i in issues if i["level"] == "warn"]
@@ -95,8 +112,9 @@ def build_toe(spec, out_toe, scaffold=None, clean=True, auto_layout=True,
         warnings += ["layout: " + w for w in layout.check_overlaps(spec)]
 
     out_toe = Path(out_toe)
-    work = out_toe.parent
-    work.mkdir(parents=True, exist_ok=True)
+    builddir = Path(builddir) if builddir else out_toe.parent / "build"
+    builddir.mkdir(parents=True, exist_ok=True)
+    work_toe = builddir / out_toe.name
 
     authored = {"cparms": [], "tables": []}
     if sidecar.needs_td(spec):
@@ -105,22 +123,35 @@ def build_toe(spec, out_toe, scaffold=None, clean=True, auto_layout=True,
                 "TouchDesigner is running; cparm/table authoring would spawn a "
                 "second instance. Close it (or pre-author the sidecar and use "
                 "`cparm`/`files`), then retry.")
-        authored = sidecar.author_all(spec, work)
+        authored = sidecar.author_all(spec, builddir)
 
     if clean:
-        shutil.rmtree(str(out_toe) + ".dir", ignore_errors=True)
-        Path(str(out_toe) + ".toc").unlink(missing_ok=True)
-        for bkp in work.glob(out_toe.name + ".bkp*"):
+        shutil.rmtree(str(work_toe) + ".dir", ignore_errors=True)
+        Path(str(work_toe) + ".toc").unlink(missing_ok=True)
+        for bkp in builddir.glob(work_toe.name + ".bkp*"):
             bkp.unlink()
 
-    shutil.copy(scaffold or td.SCAFFOLD, out_toe)
-    td.expand(out_toe)
-    report, patch_warnings = patch.patch_dir(str(out_toe) + ".dir", spec)
-    td.collapse(out_toe)
-    survival = _survival_gate(out_toe, report)
+    shutil.copy(scaffold or td.SCAFFOLD, work_toe)
+    td.expand(work_toe)
+    report, patch_warnings = patch.patch_dir(str(work_toe) + ".dir", spec)
+    td.collapse(work_toe)
+    survival = _survival_gate(work_toe, report)
+
+    # deliver: the .toe (and its runtime `external` code files) go to the
+    # requested path; everything else stays in builddir
+    if work_toe.resolve() != out_toe.resolve():
+        out_toe.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(work_toe, out_toe)
+        for ext in _externals(spec):
+            src = builddir / ext
+            if src.exists():
+                dst = out_toe.parent / ext
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(src, dst)
 
     return {"toe": str(out_toe), "exists": out_toe.exists(),
             "size": out_toe.stat().st_size if out_toe.exists() else 0,
+            "builddir": str(builddir),
             "nodes": sum(1 for k, _, _ in report if k in ("add-node", "clone-node")),
             "survival": survival,
             "cparms_authored": authored["cparms"],

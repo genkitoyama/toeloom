@@ -44,6 +44,10 @@ toeloom snap  demo.toe /project1/demo/out1 --frames 30,150   # 見た目を PNG 
 `tile` は書かなくてよい(配線グラフから左→右に自動配置)。型は `.n` トークン
 (`TOP:level`)でも Python の create 名(`levelTOP`)でもよい。
 
+成果物ディレクトリには **`.toe`(と `external` 指定した .py)だけ**が置かれる。
+中間生成物(展開 `.toe.dir`/`.toc`/`.bkp`、authoring した cparm/table、snap の PNG)は
+すべて `build/` に隔離される(`--builddir` で変更可)。
+
 ## CLI
 
 | コマンド | 何をする | TD |

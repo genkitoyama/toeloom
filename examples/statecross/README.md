@@ -13,7 +13,16 @@ signals(VM)      state/decka/deckb/cross を CHOP チャンネルとして公開
 screen(View)     動画3本 → A/B デッキ(VM にバインド) → HUD → out1
 ```
 
-ビルド: `../../.venv/bin/python make.py`(lint→build→実機 verify まで一発)
+```
+statecross/
+├── statecross.toe   # 成果物 — TD で開くのはこれだけ
+├── README.md
+├── src/             # 再生成スクリプト(make.py / verify_statecross.py)
+└── build/           # 中間生成物(git 無視): .toe.dir/.toc/.bkp、cparm/table、snaps/
+```
+
+ビルド: `../../.venv/bin/python src/make.py`(lint→build→実機 verify まで一発。
+中間生成物は toeloom が `build/` に隔離する)
 
 - クロスフェードは Filter CHOP でなく **Model の `Cross` プロパティ(absTime 計算)** —
   時間発展系 CHOP は headless で進まないが、absTime 式は snap でも実機同様に動く
