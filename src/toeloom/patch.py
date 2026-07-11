@@ -103,6 +103,37 @@ def _inputs_block(mapping):
     return ["inputs", "{"] + entries + ["}"]
 
 
+def _comment_line(text):
+    """The `.n` comment line (probed: TD writes `comment "..."` right after
+    the FAMILY:type header). Shown under the node in the network editor.
+    Single-line: newlines collapse to spaces.
+
+    Non-ASCII text needs a UTF-8 BOM between `comment ` and the opening
+    quote (probed byte-for-byte: TD writes `comment \\xef\\xbb\\xbf"日本語"`)
+    — without it TD decodes the UTF-8 bytes as a legacy single-byte charset
+    and the comment shows as mojibake. ASCII comments carry no BOM."""
+    s = " ".join(str(text).split("\n"))
+    s = s.replace("\\", "\\\\").replace('"', '\\"')
+    mark = BOM if any(ord(ch) > 127 for ch in s) else ""
+    return 'comment %s"%s"' % (mark, s)
+
+
+def _node_comment(add):
+    """Explicit `comment`, falling back to the spec's `role` annotation —
+    role text documents what the node is for, which is exactly what a network
+    comment should say (DESIGN principle: self-explanatory networks)."""
+    return add.get("comment") if add.get("comment") is not None else add.get("role")
+
+
+def _apply_comment(lines, text):
+    line = _comment_line(text)
+    for i, ln in enumerate(lines):
+        if _strip(ln).startswith("comment "):
+            lines[i] = line
+            return
+    lines.insert(1, line)                     # right after the FAMILY:type header
+
+
 # ---- in-memory editors (shared by add-clone and edits) -------------------
 
 def _apply_tile(lines, x, y):
@@ -306,6 +337,8 @@ def add_node(root, toc, add, report, warnings, dry):
             _apply_inputs(n_lines, add["inputs"])
         if "flags" in add:
             _apply_flags(n_lines, add["flags"])
+        if _node_comment(add) is not None:
+            _apply_comment(n_lines, _node_comment(add))
         n_text = "\n".join(n_lines) + "\n"
         tp = root / (tmpl + ".parm")
         if tp.exists():
@@ -336,8 +369,11 @@ def add_node(root, toc, add, report, warnings, dry):
         tile = list(add.get("tile", [0, 0]))
         if len(tile) == 2:
             tile += catalog.default_wh(typ)
-        n_lines = [typ, "tile " + " ".join(_num(t) for t in tile),
-                   "flags " + (_flags_line(add["flags"]) if "flags" in add else DEFAULT_FLAGS)]
+        n_lines = [typ]
+        if _node_comment(add) is not None:
+            n_lines.append(_comment_line(_node_comment(add)))
+        n_lines += ["tile " + " ".join(_num(t) for t in tile),
+                    "flags " + (_flags_line(add["flags"]) if "flags" in add else DEFAULT_FLAGS)]
         n_lines += add.get("extra", [])          # color / comment / view etc. (raw extra lines)
         if add.get("inputs"):
             n_lines += _inputs_block(add["inputs"])
@@ -404,6 +440,9 @@ def add_node(root, toc, add, report, warnings, dry):
 
 def patch_node(n_path, edit, node, report, dry):
     lines = n_path.read_text(encoding="utf-8").split("\n")
+    if "comment" in edit:
+        _apply_comment(lines, edit["comment"])
+        report.append(("comment", node, edit["comment"]))
     if "tile" in edit:
         _apply_tile(lines, edit["tile"][0], edit["tile"][1])
         report.append(("tile", node, "%s %s" % (_num(edit["tile"][0]), _num(edit["tile"][1]))))
@@ -452,7 +491,7 @@ def patch_dir(toedir, spec, dry=False):
         if not n_path.exists():
             warnings.append("edit: node .n not found: %s" % n_path)
             continue
-        if "tile" in edit or "inputs" in edit or "flags" in edit:
+        if any(k in edit for k in ("tile", "inputs", "flags", "comment")):
             patch_node(n_path, edit, node, report, dry)
         if edit.get("params"):
             if parm_path.exists():

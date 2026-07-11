@@ -103,7 +103,8 @@ CLI = `/Users/tozangenki/Documents/dev/toeloom/.venv/bin/toeloom`、
 - **型**: `.n` トークン(`TOP:level`)でも create名(`levelTOP`)でも可(lint が正規化・照合)。
 - **値**: `1.5` 定数 / `{"expr": "...", "default": 0}` 式 / `{"mode": M, "raw": "..."}` 逐語。
 - **配線**: `"inputs": {"0": "src"}`(index順が switch/merge で意味を持つ)。兄弟COMP→COMP は compose の `wires`(comp_inputs)。
-- **DAT本体**: `"code"` 埋め込み / `"external": "logic.py"` で外部 .py 化。Table DAT のセルは `"table_spec"`。
+- **DAT本体**: `"code"` 埋め込み / `"external": "src/logic.py"` で外部 .py 化(.toe の隣に配達され DAT が live sync。ファイル不在時は焼き込んだ .text キャッシュで動く=verify/snap 無問題)。Table DAT のセルは `"table_spec"`。
+- **コメント**: `"comment": "..."` がネットワークエディタのノード下に表示される。無ければ `role` が自動でコメント化(=recipesのノードは自動で説明付き)。日本語OK(UTF-8 BOM 処理は封じ込め済み)。
 - **promote されたメソッド**(大文字始まり)は `op('Mgr').Do()` で外から呼べる。クラス内の跨ぎ参照は `ownerComp.op('../Sibling')`。
 
 大規模(~20 op超)の流れ:

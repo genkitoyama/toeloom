@@ -50,6 +50,18 @@ def run(OUT):
         m = op(base + '/screen/mv%d' % i)
         res['mv%d_file_ok' % i] = bool(m.par.file.eval()) and not m.errors(recurse=False)
 
+    # every module COMP carries a visible network comment
+    res['comments'] = {name: op(base + '/' + name).comment
+                       for name in ('logic', 'commands', 'control', 'signals', 'screen')}
+    res['all_comps_commented'] = all(res['comments'].values())
+
+    # Extension code is externalized: the DAT points at src/show_ext.py and
+    # its body (from the baked .text cache when the file isn't beside a temp
+    # copy) is the real class
+    dat = op(base + '/logic/ShowExt')
+    res['ext_file_par'] = dat.par.file.eval()
+    res['ext_code_loaded'] = 'class ShowExt' in dat.text
+
     errs = []
     def walk(o):
         for c in o.children:

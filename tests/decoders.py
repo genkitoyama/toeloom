@@ -117,7 +117,7 @@ def _decode_flags(raw):
 
 
 def parse_n(text):
-    """`.n` text -> {"type", "tile", "flags"?, "extra"?, "inputs"?}."""
+    """`.n` text -> {"type", "tile", "comment"?, "flags"?, "extra"?, "inputs"?}."""
     lines = text.rstrip("\n").split("\n")
     node = {"type": _strip(lines[0])}
     extra, inputs = [], {}
@@ -126,7 +126,13 @@ def parse_n(text):
         s = _strip(lines[i])
         if s == "end":
             break
-        if s.startswith("tile "):
+        if s.startswith("comment ") and s.endswith('"'):
+            body = s[len("comment "):].lstrip(BOM)     # UTF-8 BOM flags non-ASCII
+            if body.startswith('"'):
+                node["comment"] = body[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+            else:
+                extra.append(lines[i])
+        elif s.startswith("tile "):
             node["tile"] = [_num_or_str(t) for t in s.split()[1:]]
         elif s.startswith("flags "):
             fl = _decode_flags(s[len("flags "):])
@@ -154,9 +160,12 @@ def synth_n_lines(node):
     tile = node.get("tile", [0, 0])
     flags = node.get("flags")
     flags_text = patch.DEFAULT_FLAGS if flags is None else patch._flags_line(flags)
-    lines = [node["type"], "tile " + " ".join(patch._num(t) if isinstance(t, (int, float))
-                                              else str(t) for t in tile),
-             "flags " + flags_text]
+    lines = [node["type"]]
+    if node.get("comment") is not None:
+        lines.append(patch._comment_line(node["comment"]))
+    lines += ["tile " + " ".join(patch._num(t) if isinstance(t, (int, float))
+                                 else str(t) for t in tile),
+              "flags " + flags_text]
     lines += node.get("extra", [])
     if node.get("inputs"):
         lines += patch._inputs_block(node["inputs"])

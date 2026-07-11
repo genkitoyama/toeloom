@@ -42,87 +42,17 @@ HERE = Path(__file__).resolve().parent          # src/
 ROOT = HERE.parent                              # the delivered directory
 
 N_VIDEOS = 5
+EXT_CODE = (HERE / "show_ext.py").read_text(encoding="utf-8")
 SAMPLE = "app.installFolder + '/Contents/Resources/tfs/Samples/Map/Nature/Movie.%d.mp4'"
 
-EXT_CODE = '''class ShowExt:
-	"""Model: the show state machine. Promoted methods are the use cases;
-	the current state persists in the `state` table; `cues` maps state ->
-	video index. W(i) is video i's mix weight (all weights sum to 1)."""
-
-	def __init__(self, o):
-		self.ownerComp = o
-		v = self._video(self.State)
-		self._from = [1.0 if i == v else 0.0 for i in range(self.NumVideos)]
-		self._target = v
-		self._fade_start = absTime.seconds
-		self._since = absTime.seconds
-		run("args[0].Tick()", self, delayFrames=30)
-
-	def _t(self):
-		return self.ownerComp.op('state')
-
-	def _ctl(self):
-		return self.ownerComp.op('../control')
-
-	def _video(self, st):
-		return int(self.ownerComp.op('cues')[int(st) + 1, 1])
-
-	def _k(self):
-		fade = max(0.05, float(self._ctl().par.Fadetime))
-		return min(1.0, (absTime.seconds - self._fade_start) / fade)
-
-	@property
-	def NumStates(self):
-		return self.ownerComp.op('cues').numRows - 1      # minus header row
-
-	@property
-	def NumVideos(self):
-		cues = self.ownerComp.op('cues')
-		return max(int(cues[r, 1]) for r in range(1, cues.numRows)) + 1
-
-	@property
-	def State(self):
-		return int(self._t()['index', 1])
-
-	@property
-	def StateName(self):
-		return str(self.ownerComp.op('cues')[self.State + 1, 0])
-
-	def W(self, i):
-		"""Mix weight of video i, linearly fading from the captured vector
-		toward the target's one-hot. Sum over i is always exactly 1."""
-		k = self._k()
-		tgt = 1.0 if int(i) == self._target else 0.0
-		return self._from[int(i)] * (1.0 - k) + tgt * k
-
-	def Goto(self, st):
-		"""Switch to state st. Captures the CURRENT weights as the new fade
-		origin, so a mid-fade call retargets the blend without any jump."""
-		st = int(st) % self.NumStates
-		self._from = [self.W(i) for i in range(self.NumVideos)]
-		self._target = self._video(st)
-		self._fade_start = absTime.seconds
-		self._t()['index', 1] = st
-		self._since = absTime.seconds
-
-	def Next(self):
-		self.Goto(self.State + 1)
-
-	def Tick(self):
-		# auto-advance heartbeat (~0.5s). Suppress by turning the Auto knob
-		# off — never kill the run chain itself.
-		try:
-			if int(self._ctl().par.Auto) and \\
-					absTime.seconds - self._since >= float(self._ctl().par.Holdtime):
-				self.Next()
-		finally:
-			run("args[0].Tick()", self, delayFrames=30)
-'''
 
 
 def build_spec():
     logic = R.logic_comp("logic", "ShowExt", EXT_CODE,
+                         external="src/show_ext.py",
                          state_rows=[["index", "0"]])
+    logic["comment"] = ("Model: 状態機械本体。promotedメソッド=ユースケース、"
+                        "状態は state/cues テーブル。コードは src/show_ext.py(編集はそちら)")
     logic["children"].append(
         {"node": "cues", "type": "DAT:table",
          "table_spec": {"rows": [["name", "video"],
@@ -131,6 +61,7 @@ def build_spec():
          "role": "config: state -> video index (add rows to add states)"})
 
     commands = R.command_buttons("commands", ["Next"], target="../logic")
+    commands["comment"] = "Command: Next ボタン → logic.Next()(入力→Model の唯一の経路)"
 
     control = R.control_panel("control", [
         {"name": "Auto", "type": "Toggle", "default": True,
@@ -140,6 +71,7 @@ def build_spec():
         {"name": "Fadetime", "type": "Float", "default": 1.0, "min": 0.05, "max": 10,
          "label": "Fade Time (s)"},
     ])
+    control["comment"] = "ViewModel: 操作つまみ(Auto=自動遷移 / Holdtime=保持秒 / Fadetime=フェード秒)"
 
     weight_chans = {"const0name": "state",
                     "const0value": {"expr": "op('../logic').State", "default": 0}}
@@ -148,6 +80,7 @@ def build_spec():
         weight_chans["const%dvalue" % (i + 1)] = {
             "expr": "op('../logic').W(%d)" % i, "default": 1 if i == 0 else 0}
     signals = {"node": "signals", "type": "COMP:base",
+               "comment": "ViewModel: Model の状態をバインド可能な CHOP チャンネルに(state, w0..w4=各動画の重み)",
                "role": "ViewModel: model state as bindable channels",
                "children": [
                    {"node": "val", "type": "CHOP:constant", "params": weight_chans,
@@ -165,6 +98,7 @@ def build_spec():
                                                   "default": 1 if i == 0 else 0}},
                        "role": "video %d x its mix weight" % i})
     screen = {"node": "screen", "type": "COMP:base",
+              "comment": "View: 動画5本×重み→加算合成→HUD。signals にバインドするだけ(logic を参照しない)",
               "role": "View: binds to the ViewModel only",
               "children": [
                   {"node": "vm", "type": "CHOP:in",

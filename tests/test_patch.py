@@ -256,3 +256,73 @@ class TestEdits(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestComments(unittest.TestCase):
+    """`comment "..."` in .n — probed format: right after the type header,
+    double-quoted, shown under the node in the network editor."""
+
+    def _n_text(self, node):
+        work = tempfile.mkdtemp(prefix="toeloom_patch_")
+        self.addCleanup(shutil.rmtree, work)
+        root = _mini_scaffold(work)
+        P.patch_dir(root, {"add": [node]})
+        with open(os.path.join(root, "project1/%s.n" % node["node"].split("/")[-1])) as fh:
+            return fh.read()
+
+    def test_comment_line_position_and_quoting(self):
+        text = self._n_text({"node": "project1/m", "type": "COMP:base",
+                             "comment": "Model: state machine"})
+        lines = text.split("\n")
+        self.assertEqual(lines[0], "COMP:base")
+        self.assertEqual(lines[1], 'comment "Model: state machine"')
+
+    def test_role_falls_back_to_comment(self):
+        text = self._n_text({"node": "project1/m", "type": "COMP:base",
+                             "role": "control panel (cparm home)"})
+        self.assertIn('comment "control panel (cparm home)"', text)
+
+    def test_explicit_comment_beats_role(self):
+        text = self._n_text({"node": "project1/m", "type": "COMP:base",
+                             "role": "ignored", "comment": "wins"})
+        self.assertIn('comment "wins"', text)
+        self.assertNotIn("ignored", text)
+
+    def test_escaping_and_newline_collapse(self):
+        text = self._n_text({"node": "project1/m", "type": "COMP:base",
+                             "comment": 'say "hi"\nback\\slash'})
+        self.assertIn('comment "say \\"hi\\" back\\\\slash"', text)
+
+    def test_comment_round_trips_through_decoder(self):
+        n = D.parse_n('COMP:base\ncomment "Model: state machine"\n'
+                      "tile 0 0 120 120\nflags =  viewer 1 parlanguage 0\nend\n")
+        self.assertEqual(n["comment"], "Model: state machine")
+        self.assertEqual(D.synth_n_lines(n)[1], 'comment "Model: state machine"')
+
+    def test_edit_sets_comment(self):
+        work = tempfile.mkdtemp(prefix="toeloom_patch_")
+        self.addCleanup(shutil.rmtree, work)
+        root = _mini_scaffold(work)
+        P.patch_dir(root, {"add": [{"node": "project1/m", "type": "COMP:base"}]})
+        P.patch_dir(root, {"edits": [{"node": "project1/m", "comment": "added later"}]})
+        with open(os.path.join(root, "project1/m.n")) as fh:
+            self.assertIn('comment "added later"', fh.read())
+
+    def test_non_ascii_comment_gets_utf8_bom(self):
+        # probed: TD flags UTF-8 comments with a BOM before the quote --
+        # without it the bytes decode as a legacy charset (mojibake)
+        text = self._n_text({"node": "project1/m", "type": "COMP:base",
+                             "comment": "状態機械"})
+        self.assertIn('comment ﻿"状態機械"', text)
+
+    def test_ascii_comment_has_no_bom(self):
+        text = self._n_text({"node": "project1/m", "type": "COMP:base",
+                             "comment": "plain ascii"})
+        self.assertIn('comment "plain ascii"', text)
+        self.assertNotIn("﻿", text)
+
+    def test_bom_comment_round_trips_through_decoder(self):
+        n = D.parse_n('COMP:base\ncomment ﻿"状態機械"\n'
+                      "tile 0 0 120 120\nflags =  viewer 1 parlanguage 0\nend\n")
+        self.assertEqual(n["comment"], "状態機械")
+        self.assertEqual(D.synth_n_lines(n)[1], 'comment ﻿"状態機械"')
