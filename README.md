@@ -4,12 +4,10 @@
 > against a real TD. MIT licensed. **Not affiliated with Derivative Inc.**
 > （以下は日本語。免責事項は末尾参照。）
 
-JSON の spec から TouchDesigner のネットワークを**織り上げる**ツールチェーン。
+JSON の spec(=ネットワークの宣言的な記述。Kubernetes の `spec` と同じ発想)から
+TouchDesigner のネットワークを**織り上げる**ツールチェーン。
 TD を起動せずに `.toe` を生成し(公式 CLI `toeexpand`/`toecollapse` 経由)、
 headless の実機 TD で検証し、PNG スナップショットで**見た目まで**機械検証する。
-
-[td-json-net](https://github.com/genkitoyama/td-json-net) の後継。実戦で使っていた側
-(オフライン生成)だけを、fail-closed 設計で一から書き直した(設計判断は後述)。
 
 ## インストール
 
@@ -93,7 +91,8 @@ toeloom snap  demo.toe /project1/demo/out1 --frames 30,150   # 見た目を PNG 
 
 ## 設計判断
 
-**fail-closed** — 前身の td-json-net で「検証装置が黙って素通しする」事故を繰り返した反省:
+**fail-closed** — `.toe` 生成は「生成は通るのにロードで無言で壊れる」罠だらけなので、
+検証装置は壊れたら止まるように作ってある:
 
 1. 未知の型トークン = **エラー**(生成は通るのに TD ロードで無言消滅する最悪の罠)
 2. カタログ不在 = **エラー**(「検証してない」を clean と報告しない)
@@ -107,10 +106,6 @@ override は `--force` / `--allow-build-mismatch` で明示的に。
 フォーマットを開発中(2025 リリース非搭載)。それが来たら差し替わるのは
 `patch.py`/`weave.py`(バックエンド)だけで、spec・検証ループ・カタログは生き残る。
 本リポジトリはそれまでの橋渡し。
-
-**持ち込まなかったもの** — route①(TD 内 Python API 経路)、レシピ/アーキタイプ集、
-設計ブリーフのリンタ、knobs 回収、ドキュメント7本。理由: 未検証か、効用がコンテキスト
-コストに見合わないか、v0.2 で必要になってから移植すれば足りるもの。
 
 ## v0.2 ロードマップ
 
