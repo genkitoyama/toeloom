@@ -1,0 +1,12 @@
+?
+pageindex 0 1
+hmode 0 fill
+vmode 0 fill
+alignorder 0 1
+clickthrough 0 on
+bgcolorr 17 0 parent.Annotate.BodyColor[0]
+bgcolorg 17 0 parent.Annotate.BodyColor[1]
+bgcolorb 17 0 parent.Annotate.BodyColor[2]
+bgalpha 17 0 parent.Annotate.par.Backcoloralpha
+borderover 0 off
+?

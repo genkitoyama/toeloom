@@ -1,0 +1,9 @@
+?
+pageindex 0 3
+panels 0 "title/titleText title/dragger body/bodyText body body/bodyDragger title/buttons/edit title/buttons/titleSize body/fontSize .."
+panelvalue 0 "rselect lselect field focusselect"
+offtoon 0 off
+valuechange 0 on
+defaultreadencoding 0 cp1252
+language 0 python
+?

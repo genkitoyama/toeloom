@@ -1,0 +1,6 @@
+DAT:table
+tile -150 -50 130 88
+flags =  viewer 1 parlanguage 0
+color 0.55 0.55 0.55 
+view -1 8 0 1 1 1 0 0 0 0 1 1 0
+end

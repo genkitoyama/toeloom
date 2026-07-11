@@ -62,10 +62,16 @@ def _num(v):
 
 
 def _enc_const(value):
-    """Encode a constant into a `.parm` rest token (quote strings with spaces)."""
+    """Encode a constant into a `.parm` rest token (quote strings with spaces).
+
+    Non-ASCII strings are quoted with a UTF-8 BOM prefix (probed: TD writes
+    `Bodytext ... \\xef\\xbb\\xbf"日本語"`) — same convention as `.n` comment
+    lines; without the BOM TD decodes the bytes as a legacy charset."""
     if _is_num(value):
         return _num(value)
     s = str(value)
+    if any(ord(ch) > 127 for ch in s):
+        return BOM + '"%s"' % s
     return '"%s"' % s if (s == "" or re.search(r"\s", s)) else s
 
 
@@ -289,6 +295,78 @@ def _register_toc(toc, parent, adds, warnings):
         toc.insert(at + j, a)
 
 
+# ---- graft: transplant a TD-authored subtree ------------------------------
+
+def _graft_dir(src):
+    """Resolve a graft source. '@annotate' -> the packaged Annotate template
+    (a network comment box is a full panel COMP with ~70 internal files —
+    unsynthesizable; TD authored it once, we transplant + edit params)."""
+    if str(src).startswith("@"):
+        return Path(__file__).resolve().parent / "data" / str(src)[1:]
+    return Path(src)
+
+
+def _apply_color(lines, rgb):
+    """Set the `.n` node color line (network editor tint)."""
+    line = "color %s %s %s " % tuple(_num(c) for c in rgb)
+    for i, ln in enumerate(lines):
+        if _strip(ln).startswith("color "):
+            lines[i] = line
+            return
+    lines.insert(len(lines) - 1 if _strip(lines[-1]) == "end" else len(lines), line)
+
+
+def _graft_node(root, toc, add, report, warnings, dry):
+    """Transplant a pre-authored expanded subtree (template dir with
+    `<base>.n/.parm/...` + `<base>/` children + `_entries.txt` in original
+    .toc order) under add['node'], then edit the ROOT's tile/params/comment
+    like any other node. Internals are copied byte-verbatim."""
+    node = add["node"].strip("/")
+    parent = node.rsplit("/", 1)[0] if "/" in node else ""
+    gdir = _graft_dir(add["graft"])
+    entries_file = gdir / "_entries.txt"
+    if not gdir.is_dir() or not entries_file.exists():
+        warnings.append("graft: %r is not a template dir (needs _entries.txt)" % str(gdir))
+        return
+    base = next(p.stem for p in sorted(gdir.glob("*.n")))
+
+    n_lines = (gdir / (base + ".n")).read_text(encoding="utf-8").rstrip("\n").split("\n")
+    tile = add.get("tile")
+    if tile:
+        _apply_tile(n_lines, tile[0], tile[1])
+        if len(tile) >= 4:                      # box size = node W/H on canvas
+            for i, ln in enumerate(n_lines):
+                if _strip(ln).startswith("tile "):
+                    n_lines[i] = "tile " + " ".join(_num(t) for t in tile[:4])
+    if "flags" in add:
+        _apply_flags(n_lines, add["flags"])
+    if add.get("color"):
+        _apply_color(n_lines, add["color"])
+    if _node_comment(add) is not None:
+        _apply_comment(n_lines, _node_comment(add))
+
+    p_lines = (gdir / (base + ".parm")).read_text(encoding="utf-8").rstrip("\n").split("\n")
+    if add.get("params"):
+        _apply_params(p_lines, add["params"])
+
+    entries = [ln.strip() for ln in entries_file.read_text(encoding="utf-8").split("\n")
+               if ln.strip()]
+    remapped = [node + e[len(base):] for e in entries]
+    if not dry:
+        (root / node).parent.mkdir(parents=True, exist_ok=True)
+        for orig, new in zip(entries, remapped):
+            src, dst = gdir / orig, root / new
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            if orig == base + ".n":
+                dst.write_text("\n".join(n_lines) + "\n", encoding="utf-8")
+            elif orig == base + ".parm":
+                dst.write_text("\n".join(p_lines) + "\n", encoding="utf-8")
+            else:
+                dst.write_bytes(src.read_bytes())
+        _register_toc(toc, parent, remapped, warnings)
+    report.append(("graft-node", node, str(add["graft"])))
+
+
 # ---- add node ------------------------------------------------------------
 
 def add_node(root, toc, add, report, warnings, dry):
@@ -296,6 +374,10 @@ def add_node(root, toc, add, report, warnings, dry):
     parent = node.rsplit("/", 1)[0] if "/" in node else ""
     if (root / (node + ".n")).exists():
         warnings.append("add: %s already exists -- use 'edits', not 'add'" % node)
+        return
+
+    if add.get("graft"):
+        _graft_node(root, toc, add, report, warnings, dry)
         return
 
     # `extensions`: attach Python Extension class(es) to this COMP. Sugar that

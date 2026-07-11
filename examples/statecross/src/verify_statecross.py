@@ -55,6 +55,19 @@ def run(OUT):
                        for name in ('logic', 'commands', 'control', 'signals', 'screen')}
     res['all_comps_commented'] = all(res['comments'].values())
 
+    # network comment boxes (grafted Annotate COMPs): title text readable,
+    # internal panel subtree alive
+    notes = {}
+    for name in ('note_logic', 'note_commands', 'note_control',
+                 'note_signals', 'note_screen', 'note_overview'):
+        a = op(base + '/' + name)
+        notes[name] = {'title': a.par.Titletext.eval() if a else None,
+                       'body_ok': bool(a and a.par.Bodytext.eval()),
+                       'internals': bool(a and a.op('annotation'))}
+    res['annotates'] = notes
+    res['all_annotates_ok'] = all(v['title'] and v['body_ok'] and v['internals']
+                                  for v in notes.values())
+
     # Extension code is externalized: the DAT points at src/show_ext.py and
     # its body (from the baked .text cache when the file isn't beside a temp
     # copy) is the real class

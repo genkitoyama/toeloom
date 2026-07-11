@@ -33,6 +33,7 @@ _GUI_FIRING = {"DAT:datexec", "DAT:chopexec", "DAT:parexec", "DAT:panelexec",
 _NODE_KEYS = {"node", "type", "template", "tile", "params", "inputs", "flags",
               "code", "text", "external", "extensions", "cparm", "cparm_spec",
               "table_spec", "files", "comp_inputs", "children", "extra",
+              "graft", "color",            # graft = transplant an authored subtree
               "comment", "role", "note"}   # comment -> network editor; role/note = docs
                                            # (role doubles as the comment fallback)
 _EDIT_KEYS = {"node", "tile", "params", "inputs", "flags", "comment", "role", "note"}

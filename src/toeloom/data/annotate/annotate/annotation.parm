@@ -1,0 +1,26 @@
+?
+pageindex 0 1
+w 0 600
+h 0 600
+hmode 0 fill
+vmode 0 fill
+clickthrough 0 on
+allowuishortcuts 0 on
+resizecomp 17 "" parent.Annotate
+resizewmin 0 -10000
+resizewmax 0 10000
+resizehmin 0 -10000
+resizehmax 0 10000
+reposition 0 component
+borderar 16 1 parent.Annotate.par.Borderr
+borderag 16 1 parent.Annotate.par.Borderg
+borderab 16 1 parent.Annotate.par.Borderb
+borderaalpha 0 0
+leftborder 0 bordera
+rightborder 0 bordera
+bottomborder 0 bordera
+topborder 0 bordera
+opacity 49 1 parent.Annotate.par.Opacity
+align 0 verttb
+enablecloning 0 off
+?

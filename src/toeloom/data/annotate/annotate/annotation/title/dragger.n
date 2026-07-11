@@ -1,0 +1,9 @@
+COMP:container
+tile 0 0 160 76
+flags =  viewer 1 parlanguage 0
+inputs
+{
+0 	textSpacer
+}
+color 0.55 0.55 0.55 
+end

@@ -1,0 +1,27 @@
+?
+x 0 10
+h 49 20 parent.Annotate.par.Titleheight
+hmode 0 fill
+bottomanchor 0 1
+vorigin 0 1
+display 49 on "parent.Annotate.par.Mode in ['annotate', 'networkbox']"
+allowuishortcuts 0 on
+resizecomp 32 .
+resizewmin 0 -10000
+resizewmax 0 10000
+resizehmin 0 10
+resizehmax 0 10000
+repocomp 16 "" me
+repositionxmin 0 -10000
+repositionxmax 0 10000
+repositionymin 0 -10000
+repositionymax 0 10000
+top 0 ./text
+topfill 0 vertical
+borderar 0 0.498039
+borderag 0 0.866667
+borderab 0 1
+borderover 0 off
+align 0 horizlr
+justifyv 0 center
+?

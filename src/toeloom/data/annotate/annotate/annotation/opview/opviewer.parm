@@ -1,0 +1,28 @@
+?
+pageindex 0 8
+opviewer 515 ./out1 parent.Annotate.par.Opviewer
+interactive 17 on "parent.Annotate.par.Opviewerinteractive "
+opcenterx 515 0 parent.Annotate.par.Opvieweroffsetx
+opcentery 515 0 parent.Annotate.par.Opvieweroffsety
+opcenterunit 0 relfract
+opscale 17 1 "parent.Annotate.par.Opviewerzoom * [1., me.par.Topautofitzoom][me.par.Applyzoom]"
+w 17 400 me.par.Opviewersizew
+h 17 300 me.par.Opviewersizeh
+leftanchor 17 0 "(parent.Annotate.par.Opviewerjustifyx+1.) / 2."
+horigin 17 0 "(parent.Annotate.par.Opviewerjustifyx+1.) / 2."
+bottomanchor 17 0 "(parent.Annotate.par.Opviewerjustifyy+1.) / 2."
+vorigin 17 0 "(parent.Annotate.par.Opviewerjustifyy+1.) / 2."
+display 0 off
+clickthrough 17 on "parent.Annotate.Editing or not parent.Annotate.par.Opviewerinteractive"
+bgalpha 17 0 parent.Annotate.par.Opviewerfillalpha.eval()
+borderover 0 off
+Aspectviewer 67108945 1 me.par.Opviewersizew/me.par.Opviewersizeh
+Opviewersizew 67108945 0 "[me.par.Defaultviewersizew, parent.Annotate.par.Opviewersizew, parent.Annotate.par.Opviewersizew][parent.Annotate.par.Opvieweroversize]"
+Opviewersizeh 67108945 0 "[me.par.Defaultviewersizeh, parent.Annotate.par.Opviewersizeh, parent.Annotate.par.Opviewersizew*parent().height/parent().width][parent.Annotate.par.Opvieweroversize]"
+Defaultviewersizew 67108977 1280 "tdu.tryExcept(lambda: me.par.opviewer.eval().width, 1280)"
+Defaultviewersizeh 67108977 720 "tdu.tryExcept(lambda: me.par.opviewer.eval().height, 720)"
+Topautofitzoom 67108945 1 "max(me.par.Topviewerratio, 1./me.par.Topviewerratio)"
+Viewerisatop 67108945 off "tdu.tryExcept(lambda: me.par.opviewer.eval().family == 'TOP', 0)"
+Applyzoom 67108945 off "me.par.Viewerisatop and parent.Annotate.par.Opvieweroversize=='autofit'"
+Topviewerratio 67108945 0 "me.par.Aspectviewer * me.par.Defaultviewersizeh/me.par.Defaultviewersizew"
+?

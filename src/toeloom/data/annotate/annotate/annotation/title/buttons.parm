@@ -1,0 +1,22 @@
+?
+w 17 46 "me.height + me.par.marginl * 2"
+h 17 300 "parent().height "
+fixedaspect 0 vertical
+vmode 0 fill
+bottomanchor 0 0.1
+topanchor 0 0.9
+alignorder 49 2 "1 if parent.Annotate.par.Titlealign != 'right' else - 1"
+allowuishortcuts 0 on
+bgcolorr 0 1
+bgcolorg 0 1
+bgcolorb 0 1
+borderover 0 off
+composite 0 add
+align 0 verttb
+marginl 48 0 "int(me.height / 10)"
+marginr 48 0 me.par.marginl
+marginb 48 0 me.par.marginl
+margint 48 0 me.par.marginl
+justifyh 0 center
+justifyv 0 center
+?

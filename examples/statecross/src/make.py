@@ -123,9 +123,49 @@ def build_spec():
                   R.out_top("out1", "mix"),
               ]}
 
-    return compose("statecross", [logic, commands, control, signals, screen],
+    spec = compose("statecross", [logic, commands, control, signals, screen],
                    wires=[{"to": "screen", "in": "vm", "from": "signals/vmOut"}],
                    exports=["screen/out1"])
+    _annotate_modules(spec)
+    return spec
+
+
+def _annotate_modules(spec):
+    """Network comment boxes (Annotate COMP) documenting the MVVM layout:
+    one colored box enclosing each module COMP + an overview header. Placed
+    AFTER auto-layout so each box wraps its module's final position."""
+    from toeloom import layout
+    layout.assign(spec)
+    show = spec["add"][0]
+    by = {c["node"]: c for c in show["children"]}
+
+    notes = [
+        ("logic", "Model", "状態機械の本体。promotedメソッド=ユースケース。\n"
+         "コードは src/show_ext.py(編集はそちら)、状態→動画の対応は cues テーブル。",
+         (0.25, 0.42, 0.72)),
+        ("commands", "Command", "Next ボタン → logic.Next()。\n"
+         "入力から Model への唯一の経路。", (0.72, 0.35, 0.3)),
+        ("control", "ViewModel: つまみ", "Auto=自動遷移 / Holdtime=保持秒 /\n"
+         "Fadetime=フェード秒", (0.32, 0.6, 0.38)),
+        ("signals", "ViewModel: 信号", "Model の状態を CHOP チャンネル化\n"
+         "(state, w0..w4=各動画の重み)", (0.32, 0.6, 0.38)),
+        ("screen", "View", "動画5本×重み→加算合成→HUD。\n"
+         "signals にバインドするだけ(logic を参照しない)", (0.8, 0.52, 0.24)),
+    ]
+    xs, ys = [], []
+    for name, title, body, color in notes:
+        x, y = by[name]["tile"][:2]
+        xs.append(x); ys.append(y)
+        show["children"].append(R.annotate(
+            "note_" + name, title, body,
+            tile=(x - 30, y - 60, 190, 235), color=color))
+
+    show["children"].append(R.annotate(
+        "note_overview", "statecross — MVVM 状態機械",
+        "5状態(=5動画)がループ。Next ボタン or Holdtime 秒経過で遷移し、\n"
+        "Fadetime 秒のクロスフェード(重み付きミキサー: 割り込みでもカット無し)。\n"
+        "流れ: commands → logic(Model) → signals(VM) → screen(View) → out1",
+        tile=(min(xs) - 30, max(ys) + 200, 980, 150), color=(0.45, 0.45, 0.5)))
 
 
 if __name__ == "__main__":

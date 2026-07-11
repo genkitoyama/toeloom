@@ -1,0 +1,29 @@
+?
+pageindex 0 3
+text 49 X "chr(0xf1781) "
+callbacks 0 text1_callbacks
+legacyfontselection 0 on
+font 0 "Material Design Icons"
+fontsize 49 20 parent().height*.5
+fontcolorr 49 1 "parent.Annotate.TitleColor[0] + (0.35 if me.panel.inside else 0.2) + (0.2 if parent.Annotate.Editing else 0)"
+fontcolorg 49 1 "parent.Annotate.TitleColor[1] + (0.35 if me.panel.inside else 0.2) + (0.2 if parent.Annotate.Editing else 0)"
+fontcolorb 49 1 "parent.Annotate.TitleColor[2] + (0.35 if me.panel.inside else 0.2) + (0.2 if parent.Annotate.Editing else 0)"
+textpaddingl 0 0
+textpaddingr 0 0
+textpaddingb 0 0.25
+textpaddingt 0 0.25
+textpaddingunits 0 fract
+alignxmode 0 bbox
+alignymode 0 bbox
+w 0 30
+fixedaspect 0 vertical
+vmode 0 fill
+display 49 on "parent(3).panel.inside or parent.Annotate.Editing"
+allowuishortcuts 0 on
+bgcolorr 0 1
+bgcolorg 0 1
+bgcolorb 0 1
+top 0 icon
+borderover 0 off
+composite 0 add
+?

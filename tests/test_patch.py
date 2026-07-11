@@ -326,3 +326,83 @@ class TestComments(unittest.TestCase):
                       "tile 0 0 120 120\nflags =  viewer 1 parlanguage 0\nend\n")
         self.assertEqual(n["comment"], "状態機械")
         self.assertEqual(D.synth_n_lines(n)[1], 'comment ﻿"状態機械"')
+
+
+class TestBomStringValues(unittest.TestCase):
+    """Non-ASCII .parm string values carry a UTF-8 BOM before the quote
+    (probed: TD writes `Bodytext ... ﻿"日本語"`) — without it the value
+    decodes as a legacy charset (mojibake)."""
+
+    def test_encode_non_ascii_constant(self):
+        self.assertEqual(P._encode_param("Bodytext", "重み付きミキサー"),
+                         'Bodytext 0 ﻿"重み付きミキサー"')
+
+    def test_encode_ascii_unchanged(self):
+        self.assertEqual(P._encode_param("Titletext", "View: mixer"),
+                         'Titletext 0 "View: mixer"')
+
+    def test_bom_value_round_trips(self):
+        name, v = D.decode_parm_line('Bodytext 0 ﻿"状態機械"')
+        self.assertEqual(v, "状態機械")
+        self.assertEqual(P._encode_param(name, v), 'Bodytext 0 ﻿"状態機械"')
+
+
+class TestGraft(unittest.TestCase):
+    """Grafting the packaged Annotate template: whole subtree transplanted,
+    root params/tile/color edited, toc order preserved."""
+
+    def _graft(self, **kw):
+        work = tempfile.mkdtemp(prefix="toeloom_patch_")
+        self.addCleanup(shutil.rmtree, work)
+        root = _mini_scaffold(work)
+        node = {"node": "project1/note1", "type": "COMP:annotate",
+                "graft": "@annotate",
+                "params": {"Titletext": "Model", "Bodytext": "状態機械の本体"},
+                "tile": [100, -50, 600, 300]}
+        node.update(kw)
+        report, warnings = P.patch_dir(root, {"add": [node]})
+        return work, root, report, warnings
+
+    def test_subtree_files_copied(self):
+        work, root, report, warnings = self._graft()
+        self.assertEqual(warnings, [])
+        self.assertEqual(report[0][0], "graft-node")
+        for rel in ("project1/note1.n", "project1/note1.parm", "project1/note1.cparm",
+                    "project1/note1/annotation.n",
+                    "project1/note1/annotation/body/bodyText.n"):
+            self.assertTrue(os.path.exists(os.path.join(root, rel)), rel)
+
+    def test_root_params_and_tile_edited(self):
+        work, root, _, _ = self._graft()
+        with open(os.path.join(root, "project1/note1.parm")) as fh:
+            parm = fh.read()
+        self.assertIn('Titletext 67108928 Model', parm)
+        self.assertIn('Bodytext 67108928 ﻿"状態機械の本体"', parm)
+        with open(os.path.join(root, "project1/note1.n")) as fh:
+            n = fh.read()
+        self.assertIn("tile 100 -50 600 300", n)     # box position AND size
+
+    def test_color_tints_node(self):
+        work, root, _, _ = self._graft(color=[0.2, 0.4, 0.8])
+        with open(os.path.join(root, "project1/note1.n")) as fh:
+            self.assertIn("color 0.2 0.4 0.8 ", fh.read())
+
+    def test_toc_registers_whole_subtree_in_template_order(self):
+        work, root, _, _ = self._graft()
+        with open(os.path.join(work, "mini.toe.toc")) as fh:
+            toc = [ln for ln in fh.read().split("\n") if ln]
+        self.assertIn("project1/note1.n", toc)
+        self.assertIn("project1/note1/annotation.n", toc)
+        self.assertLess(toc.index("project1/note1.n"),
+                        toc.index("project1/note1/annotation.n"))
+        self.assertLess(toc.index("project1/note1/annotation.n"),
+                        toc.index("perform.n"))
+
+    def test_recipe_annotate_shape(self):
+        from toeloom import recipes as R
+        a = R.annotate("note1", "Model", body="本体", tile=(0, 0, 500, 250),
+                       color=(0.2, 0.3, 0.4))
+        self.assertEqual(a["graft"], "@annotate")
+        self.assertEqual(a["params"]["Titletext"], "Model")
+        self.assertEqual(a["tile"], [0, 0, 500, 250])
+        self.assertEqual(a["color"], [0.2, 0.3, 0.4])

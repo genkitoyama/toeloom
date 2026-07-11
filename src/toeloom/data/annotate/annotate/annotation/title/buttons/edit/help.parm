@@ -1,0 +1,4 @@
+?
+expr 0 "'Text Editable' if parent.Annotate.Editing else 'Click to make text editable'"
+language 0 text
+?

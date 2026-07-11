@@ -1,0 +1,24 @@
+?
+pageindex 0 1
+layer 0 -2
+hmode 0 fill
+vmode 0 fill
+alignallow 0 ignore
+enable 0 off
+clickthrough 0 on
+allowuishortcuts 0 on
+top 0 ./rectangle
+borderar 49 1 "parent.Annotate.TitleColor[0] + 0.1"
+borderag 49 1 "parent.Annotate.TitleColor[1] + 0.1"
+borderab 49 1 "parent.Annotate.TitleColor[2] + 0.1"
+borderaalpha 49 1 parent.Annotate.Editing
+leftborder 0 bordera
+leftborderi 0 bordera
+rightborder 0 bordera
+rightborderi 0 bordera
+bottomborder 0 bordera
+bottomborderi 0 bordera
+topborder 0 bordera
+topborderi 0 bordera
+align 0 verttb
+?

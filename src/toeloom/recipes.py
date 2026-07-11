@@ -56,6 +56,36 @@ def control_panel(node, params, page="Control", tile=None):
                                  "role": "mirror own cparms as channels (inspection)"}]}, tile)
 
 
+# ---------------------------------------------------------------- network annotation
+def annotate(node, title, body="", tile=(0, 0, 400, 200), color=None):
+    """A network comment box (Annotate COMP) — the floating, resizable,
+    titled box you place ON the network canvas to document a region.
+
+    Encoded traps (all probed live):
+      - an Annotate is a full panel COMP with ~70 internal files — it cannot
+        be synthesized from grammar. This recipe GRAFTS a TD-authored
+        template subtree (packaged with toeloom) and edits only the root's
+        params, which is where the text lives in plain `.parm` lines
+        (`Titletext`/`Bodytext` — capitalized built-in custom pars; the
+        binary .cparm only holds their definitions, identical per instance).
+      - non-ASCII text needs the UTF-8 BOM value convention (handled by the
+        param encoder — Japanese titles/bodies are fine).
+      - tile is (x, y, w, h): the box's position AND size on the canvas.
+        `encloseops` defaults on, so ops inside the box move with it.
+    color: (r, g, b) 0..1 — tints the box (node color; the template's
+    Backcolor params follow it)."""
+    # .parm is line-based: a literal newline in a constant breaks the file
+    # (TD's own help: "Use an expression for newlines"). Collapse to spaces
+    # and let Bodywordwrap (default on) handle the display.
+    body = " ".join(str(body).split("\n"))
+    d = {"node": node, "type": "COMP:annotate", "graft": "@annotate",
+         "tile": list(tile),
+         "params": {"Titletext": title, "Bodytext": body}}
+    if color:
+        d["color"] = list(color)
+    return d          # no role: it would become an op comment under the box
+
+
 # ---------------------------------------------------------------- MVVM: model + commands
 def logic_comp(node, class_name, code, external=None, state_rows=None, tile=None):
     """The MODEL of an MVVM-structured show: a COMP holding the domain logic

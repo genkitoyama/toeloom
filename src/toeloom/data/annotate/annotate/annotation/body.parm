@@ -1,0 +1,28 @@
+?
+pageindex 0 1
+x 0 10
+y 0 -10
+w 17 400 "min(parent().width, 1000)"
+h 17 160 "min(parent().height - op('title').height, 500)"
+hmode 0 fill
+vmode 0 fill
+bottomanchor 0 1
+vorigin 0 1
+alignorder 0 1
+display 49 on "parent.Annotate.par.Mode in ['annotate', 'comment']"
+clickthrough 49 on "not parent.Annotate.Editing"
+allowuishortcuts 0 on
+resizecomp 0 ""
+resizewmin 0 -4000
+resizewmax 0 4000
+resizehmin 0 -4000
+resizehmax 0 4000
+repocomp 16 "" me
+borderar 49 1 parent.Annotate.TitleColor[0]
+borderag 49 0.866667 parent.Annotate.TitleColor[1]
+borderab 49 1 parent.Annotate.TitleColor[2]
+borderbalpha 0 0
+borderover 0 off
+justifyh 0 left
+scrollbarthickness 0 79
+?

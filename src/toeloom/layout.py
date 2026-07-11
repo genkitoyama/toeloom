@@ -198,11 +198,13 @@ def assign(spec):
 
 
 def check_overlaps(spec):
-    """Report overlapping node pairs (auto or hand-placed). [] == clean."""
+    """Report overlapping node pairs (auto or hand-placed). [] == clean.
+    Annotate boxes are exempt — enclosing other nodes is their purpose."""
     issues = []
     for group in _networks(spec):
         placed = [(_bare(n), _rect(n)) for n in group
-                  if isinstance(n.get("tile"), list) and len(n["tile"]) >= 2]
+                  if isinstance(n.get("tile"), list) and len(n["tile"]) >= 2
+                  and n.get("type") != "COMP:annotate"]
         for i in range(len(placed)):
             for j in range(i + 1, len(placed)):
                 if _hit(placed[i][1], placed[j][1], margin=0):

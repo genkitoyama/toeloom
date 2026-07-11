@@ -1,0 +1,9 @@
+COMP:text
+tile 200 0 156 75
+flags =  current on viewer 1 parlanguage 0
+inputs
+{
+0 	textSpacer
+}
+color 0.55 0.55 0.55 
+end

@@ -23,6 +23,9 @@ statecross/
 
 ビルド: `../../.venv/bin/python src/make.py`(lint→build→実機 verify まで一発)
 
+ネットワークには **Annotate コメントボックス**が配置済み: 全体説明のヘッダー+
+各モジュールを囲む色分けボックス(Model=青 / Command=赤 / ViewModel=緑 / View=橙)。
+
 ## クロスフェードの設計 — 重み付き N レイヤーミキサー
 
 A/B デッキではなく、**動画ごとの重みベクトル(常に合計1)を Model が持つ**:

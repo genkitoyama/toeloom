@@ -36,6 +36,8 @@ def _split_rest(rest):
             i += 1
         if i >= n:
             break
+        if rest[i] == BOM and i + 1 < n and rest[i + 1] == '"':
+            i += 1                       # UTF-8 BOM flags a non-ASCII string value
         if rest[i] == '"':
             i += 1
             buf = []

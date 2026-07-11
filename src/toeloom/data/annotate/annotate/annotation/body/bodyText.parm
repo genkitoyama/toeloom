@@ -1,0 +1,35 @@
+?
+pageindex 0 3
+text 547 "" parent.Annotate.par.Bodytext
+type 0 multiline
+formatcodes 0 on
+smartpunct 17 off parent.Annotate.par.Smartquote
+wordwrap 515 off parent.Annotate.par.Bodywordwrap
+editmode 49 editable "'editable' if parent.Annotate.Editing else 'locked'"
+fieldfocus 0 ../focusOrder
+dragdropmode 0 panel
+legacyfontselection 0 on
+font 0 "Open Sans"
+fontsize 17 20 parent.Annotate.par.Bodyfontsize
+fontsizeunits 0 points
+linespacing 0 1.1
+fontcolorr 17 1 parent.Annotate.BodyFontColor[0]
+fontcolorg 17 1 parent.Annotate.BodyFontColor[1]
+fontcolorb 17 1 parent.Annotate.BodyFontColor[2]
+customselectcolor 0 on
+selectcolorr 17 0.8 parent.Annotate.BodySelectColor[0]
+selectcolorg 17 0.8 parent.Annotate.BodySelectColor[1]
+selectcolorb 17 0.8 parent.Annotate.BodySelectColor[2]
+textpaddingl 32 8
+textpaddingr 32 0
+textpaddingb 32 0
+textpaddingt 32 10
+alignx 0 left
+aligny 0 top
+w 49 400 "min(parent().width, parent.Annotate.par.Bodymaxwidth.eval()) if parent.Annotate.par.Bodylimitwidth.eval() else parent().width "
+h 49 300 parent().height
+cursor 0 ibeam
+clickthrough 49 off "not parent.Annotate.Editing and not (me.panel.focus or ext.AnnotateExt.titleText.panel.focus)"
+topfill 0 best
+borderover 0 off
+?
