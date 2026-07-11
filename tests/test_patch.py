@@ -1,0 +1,258 @@
+"""toeloom.patch: the `.toe.dir` format encoders. Pure Python — no TD needed.
+
+The decode->re-encode identity tests pin the byte format: every rule here was
+probed against real TD tools, and losing one silently breaks generated .toes
+(spaced exprs truncate, mode-1 exprs don't fire, misplaced .toc entries make
+nodes vanish on load).
+
+    python3 -m unittest discover -s tests
+"""
+import os
+import shutil
+import tempfile
+import unittest
+
+from toeloom import patch as P
+
+import decoders as D
+
+
+class TestEncodeParamRoundTrip(unittest.TestCase):
+    def _rt(self, line):
+        """decode -> re-encode with patch must reproduce the original line."""
+        name, value = D.decode_parm_line(line)
+        self.assertEqual(P._encode_param(name, value), line)
+        return value
+
+    def test_constant_int(self):
+        self.assertEqual(self._rt("play 0 1"), 1)
+
+    def test_constant_float(self):
+        self.assertEqual(self._rt("gain 0 0.4"), 0.4)
+
+    def test_constant_bare_string(self):
+        self.assertEqual(self._rt("operand 0 maximum"), "maximum")
+
+    def test_constant_quoted_string(self):
+        self.assertEqual(self._rt('channames 0 "tx ty"'), "tx ty")
+
+    def test_expr_mode17(self):
+        v = self._rt("brightness1 17 1 absTime.seconds*0.5")
+        self.assertEqual(v, {"expr": "absTime.seconds*0.5", "default": 1})
+
+    def test_expr_with_spaces_quoted(self):
+        v = self._rt('tx 17 0 "absTime.seconds * 2"')
+        self.assertEqual(v["expr"], "absTime.seconds * 2")
+
+    def test_expr_quoted_default(self):
+        v = self._rt('file 17 "" "app.installFolder + \'/x.mp3\'"')
+        self.assertEqual(v["default"], "")
+        self.assertIn("installFolder", v["expr"])
+
+    def test_expr_nondefault_mode_kept(self):
+        v = self._rt("ty 49 0 me.digits")
+        self.assertEqual(v.get("mode"), 49)
+
+    def test_high_mode_falls_back_to_raw(self):
+        name, v = D.decode_parm_line("ext0object 67108864 op('./E').module.E(me)")
+        self.assertEqual(v, {"mode": 67108864, "raw": "op('./E').module.E(me)"})
+        self.assertEqual(P._encode_param(name, v),
+                         "ext0object 67108864 op('./E').module.E(me)")
+
+    def test_multitoken_constant_falls_back_to_raw(self):
+        name, v = D.decode_parm_line("t 0 0 0 0")
+        self.assertEqual(v, {"mode": 0, "raw": "0 0 0"})
+
+
+class TestModePreservation(unittest.TestCase):
+    """Editing must not clobber a param's mode (probed TD semantics)."""
+
+    def _edit(self, line, value):
+        lines = ["?", line, "?"]
+        P._apply_params(lines, {line.split()[0]: value})
+        return lines[1]
+
+    def test_constant_mode16_kept_on_constant_edit(self):
+        self.assertEqual(self._edit("gain 16 0.4", 0.8), "gain 16 0.8")
+
+    def test_expr_to_constant_resets_mode_0(self):
+        self.assertEqual(self._edit("ty 49 0 me.digits", 5), "ty 0 5")
+
+    def test_constant_to_expr_becomes_mode17(self):
+        got = self._edit("gain 0 0.4", {"expr": "op('c')[0]", "default": 0.4})
+        self.assertEqual(got, "gain 17 0.4 op('c')[0]")
+
+    def test_expr_edit_keeps_existing_expr_mode(self):
+        got = self._edit("ty 49 0 me.digits", {"expr": "me.digits*2", "default": 0})
+        self.assertEqual(got, "ty 49 0 me.digits*2")
+
+    def test_new_param_appends_before_closing_delimiter(self):
+        lines = ["?", "gain 0 0.4", "?"]
+        P._apply_params(lines, {"speed": 2})
+        self.assertEqual(lines, ["?", "gain 0 0.4", "speed 0 2", "?"])
+
+
+class TestNSynthesis(unittest.TestCase):
+    def test_plain_round_trip(self):
+        text = "TOP:level\ntile 240 0 130 72\nflags =  viewer 1 parlanguage 0\nend\n"
+        n = D.parse_n(text)
+        self.assertEqual(n["type"], "TOP:level")
+        self.assertNotIn("flags", n)                 # default flags are omitted
+        self.assertEqual(D.synth_n_lines(n), text.rstrip("\n").split("\n"))
+
+    def test_inputs_and_flags_round_trip(self):
+        text = ("TOP:comp\ntile 100 -160 130 72\n"
+                "flags =  render on display on parlanguage 0\n"
+                "inputs\n{\n\t0 src1\n\t1 ../fx/out1\n}\nend\n")
+        n = D.parse_n(text)
+        self.assertEqual(n["inputs"], {"0": "src1", "1": "../fx/out1"})
+        self.assertEqual(n["flags"], {"render": True, "display": True})
+        self.assertEqual(D.synth_n_lines(n), text.rstrip("\n").split("\n"))
+
+    def test_unknown_flags_kept_raw(self):
+        n = D.parse_n("COMP:container\ntile 0 0 120 120\n"
+                      "flags =  picked on current on viewer 1 parlanguage 0\nend\n")
+        self.assertEqual(n["flags"], "=  picked on current on viewer 1 parlanguage 0")
+
+    def test_extra_lines_kept(self):
+        n = D.parse_n("COMP:base\ntile 0 0 120 120\nflags =  viewer 1 parlanguage 0\n"
+                      "color 0.56 0.56 0.56 \nend\n")
+        self.assertEqual(n["extra"], ["color 0.56 0.56 0.56 "])
+
+
+class TestSidecars(unittest.TestCase):
+    def test_text_blob_round_trip(self):
+        code = "class E:\n\tdef __init__(self, o):\n\t\tself.o = o\n"
+        self.assertEqual(D.decode_text_blob(P._dat_text_blob(code)), code)
+
+    def test_text_blob_forces_trailing_newline(self):
+        self.assertEqual(D.decode_text_blob(P._dat_text_blob("x = 1")), "x = 1\n")
+
+    def test_text_blob_bad_frame(self):
+        self.assertIsNone(D.decode_text_blob(b"not a text sidecar"))
+
+    def test_compinputs_network_format(self):
+        entries = [{"from": "audio/bLvl", "in": "aud", "family": "CHOP"},
+                   {"from": "mixer/out1", "in": "in_mix", "family": "TOP"}]
+        self.assertEqual(
+            P._compinputs_network(entries),
+            "1\ncompinputs\n{\n0\taudio/bLvl\n\taud\n\tCHOP\n"
+            "1\tmixer/out1\n\tin_mix\n\tTOP\n}\nend\n")
+
+
+def _mini_scaffold(work, name="mini"):
+    """Hand-written minimal expanded dir (.toc + project1 anchor) — no TD."""
+    root = os.path.join(work, name + ".toe.dir")
+    os.makedirs(os.path.join(root, "project1"))
+    with open(os.path.join(work, name + ".toe.toc"), "w") as fh:
+        fh.write("\n".join([".build", "project1.n", "project1.parm", "perform.n"]) + "\n")
+    for fname, text in [("project1.n", "COMP:container\ntile 0 0 400 244\n"
+                         "flags =  viewer 1 parlanguage 0\nend\n"),
+                        ("project1.parm", "?\n?\n"),
+                        ("perform.n", "COMP:window\ntile 0 300 130 72\n"
+                         "flags =  viewer 1 parlanguage 0\nend\n")]:
+        with open(os.path.join(root, fname), "w") as fh:
+            fh.write(text)
+    return root
+
+
+SPEC = {"add": [
+    {"node": "project1/box", "type": "COMP:base", "tile": [0, 0, 120, 120],
+     "params": {"opacity": 0.5},
+     "children": [
+         {"node": "n1", "type": "TOP:noise", "tile": [0, 0, 130, 72],
+          "params": {"period": {"expr": "absTime.seconds", "default": 1}}},
+         {"node": "out1", "type": "TOP:out", "tile": [200, 0, 130, 72],
+          "inputs": {"0": "n1"}},
+     ]},
+    {"node": "project1/note", "type": "DAT:text", "tile": [0, -200, 130, 72],
+     "code": "hello = 1\n"},
+]}
+
+
+class TestPatchDir(unittest.TestCase):
+    def setUp(self):
+        self.work = tempfile.mkdtemp(prefix="toeloom_patch_")
+        self.addCleanup(shutil.rmtree, self.work)
+        self.root = _mini_scaffold(self.work)
+        self.report, self.warnings = P.patch_dir(self.root, SPEC)
+
+    def test_no_warnings_and_all_files_written(self):
+        self.assertEqual(self.warnings, [])
+        for rel in ("project1/box.n", "project1/box.parm", "project1/box/n1.n",
+                    "project1/box/n1.parm", "project1/box/out1.n",
+                    "project1/note.n", "project1/note.text"):
+            self.assertTrue(os.path.exists(os.path.join(self.root, rel)), rel)
+
+    def test_toc_registration_order(self):
+        with open(os.path.join(self.work, "mini.toe.toc")) as fh:
+            toc = [ln for ln in fh.read().split("\n") if ln]
+        # children registered depth-first right after their parent; everything
+        # added before perform.n (misordered entries vanish on load)
+        self.assertLess(toc.index("project1/box.n"), toc.index("project1/box/n1.n"))
+        self.assertLess(toc.index("project1/box/n1.n"), toc.index("project1/box/out1.n"))
+        self.assertLess(toc.index("project1/note.n"), toc.index("perform.n"))
+        self.assertLess(toc.index("project1/note.n"), toc.index("project1/note.text"))
+
+    def test_expr_written_as_mode17(self):
+        with open(os.path.join(self.root, "project1/box/n1.parm")) as fh:
+            self.assertIn("period 17 1 absTime.seconds", fh.read())
+
+    def test_add_existing_node_warns(self):
+        report, warnings = P.patch_dir(self.root, {"add": [SPEC["add"][0]]})
+        self.assertTrue(any("already exists" in w for w in warnings))
+
+    def test_byte_identical_rebuild(self):
+        root2 = _mini_scaffold(self.work, "mini2")
+        P.patch_dir(root2, SPEC)
+        for base, _, files in os.walk(self.root):
+            for f in files:
+                p1 = os.path.join(base, f)
+                p2 = p1.replace("mini.toe.dir", "mini2.toe.dir")
+                with open(p1, "rb") as a, open(p2, "rb") as b:
+                    self.assertEqual(a.read(), b.read(), p1)
+
+
+class TestTypeHandling(unittest.TestCase):
+    def _patch(self, node):
+        work = tempfile.mkdtemp(prefix="toeloom_patch_")
+        self.addCleanup(shutil.rmtree, work)
+        root = _mini_scaffold(work)
+        return root, P.patch_dir(root, {"add": [node]})
+
+    def test_create_name_resolves_to_token(self):
+        root, (report, warnings) = self._patch(
+            {"node": "project1/lev", "type": "levelTOP", "tile": [0, 0]})
+        with open(os.path.join(root, "project1/lev.n")) as fh:
+            self.assertTrue(fh.read().startswith("TOP:level\n"))
+        self.assertEqual(warnings, [])
+
+    def test_unknown_token_warns(self):
+        _, (report, warnings) = self._patch(
+            {"node": "project1/x", "type": "TOP:doesnotexist", "tile": [0, 0]})
+        self.assertTrue(any("not a known .n type token" in w for w in warnings))
+
+    def test_unknown_family_warns(self):
+        _, (report, warnings) = self._patch(
+            {"node": "project1/x", "type": "GLITCH:nope", "tile": [0, 0]})
+        self.assertTrue(any("unknown family" in w for w in warnings))
+
+
+class TestEdits(unittest.TestCase):
+    def test_edit_param_and_tile(self):
+        work = tempfile.mkdtemp(prefix="toeloom_patch_")
+        self.addCleanup(shutil.rmtree, work)
+        root = _mini_scaffold(work)
+        P.patch_dir(root, {"add": [{"node": "project1/lev", "type": "TOP:level",
+                                    "tile": [0, 0], "params": {"opacity": 0.5}}]})
+        report, warnings = P.patch_dir(root, {"edits": [
+            {"node": "project1/lev", "tile": [120, -40], "params": {"opacity": 0.9}}]})
+        self.assertEqual(warnings, [])
+        with open(os.path.join(root, "project1/lev.n")) as fh:
+            self.assertIn("tile 120 -40 130 72", fh.read())   # W/H tail preserved
+        with open(os.path.join(root, "project1/lev.parm")) as fh:
+            self.assertIn("opacity 0 0.9", fh.read())
+
+
+if __name__ == "__main__":
+    unittest.main()

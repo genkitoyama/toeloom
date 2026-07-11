@@ -1,0 +1,188 @@
+"""toeloom CLI — one entry point for the whole loop.
+
+    toeloom lint    spec.json                 TD-free validation (fail-closed)
+    toeloom build   spec.json out.toe         lint -> weave -> survival gate
+    toeloom verify  out.toe snippet.py        run snippet in headless TD
+    toeloom snap    out.toe /path/to/top ...  frames -> PNGs (+pixel stats)
+    toeloom png     out.png ...               pixel stats of existing PNGs
+    toeloom probe   snippet.py                run snippet on a fresh scaffold
+    toeloom harvest                           re-harvest the catalog from TD
+"""
+import argparse
+import gzip
+import json
+import sys
+from pathlib import Path
+
+
+def _load_spec(path):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        sys.exit("no such spec file: %s" % path)
+    except json.JSONDecodeError as e:
+        sys.exit("spec is not valid JSON: %s (%s)" % (path, e))
+
+
+def cmd_lint(args):
+    from . import spec as spec_mod
+    issues = spec_mod.lint(_load_spec(args.spec))
+    print(spec_mod.format_issues(issues))
+    return 1 if spec_mod.errors(issues) else 0
+
+
+def cmd_build(args):
+    from . import spec as spec_mod
+    from .weave import WeaveError, build_toe, verify_toe
+    spec = _load_spec(args.spec)
+    try:
+        rep = build_toe(spec, args.out, scaffold=args.scaffold,
+                        auto_layout=not args.no_layout, force=args.force,
+                        allow_build_mismatch=args.allow_build_mismatch)
+    except (WeaveError, RuntimeError) as e:
+        print("BLOCKED: %s" % e)
+        return 1
+    print("built %s  nodes=%d  survival=%d/%d  cparms=%s  tables=%s  size=%d"
+          % (rep["toe"], rep["nodes"], rep["survival"]["found"],
+             rep["survival"]["expected"], rep["cparms_authored"],
+             rep["tables_authored"], rep["size"]))
+    for w in rep["warnings"]:
+        print("  WARN:", w)
+    if args.verify:
+        res = verify_toe(args.out, Path(args.verify).read_text(encoding="utf-8"))
+        print("verify:", json.dumps(res, indent=1, ensure_ascii=False))
+        errs = res.get("node_errors")
+        return 1 if (errs or "error" in res) else 0
+    return 0
+
+
+def cmd_verify(args):
+    from .weave import VERIFY_SNIPPET, verify_toe
+    snippet = (Path(args.snippet).read_text(encoding="utf-8") if args.snippet
+               else VERIFY_SNIPPET)
+    res = verify_toe(args.toe, snippet, timeout=args.timeout)
+    print(json.dumps(res, indent=1, ensure_ascii=False))
+    bad = res.get("node_errors") or "error" in res
+    return 1 if bad else 0
+
+
+def cmd_snap(args):
+    from . import png
+    from .snap import snap
+    frames = [int(x) for x in args.frames.split(",")]
+    res = snap(args.toe, args.tops, frames=frames if len(frames) > 1 else frames[0],
+               outdir=args.outdir, realtime=args.realtime)
+    print(json.dumps(res, indent=1, ensure_ascii=False))
+    if "skipped" in res or "error" in res:
+        return 1
+    for top, entry in res.items():
+        paths = entry.get("pngs", {}).values() if "pngs" in entry else (
+            [entry["png"]] if "png" in entry else [])
+        for p in paths:
+            try:
+                print(p, json.dumps(png.stats(p)))
+            except Exception as e:
+                print(p, "stats failed: %s" % e)
+    return 0
+
+
+def cmd_png(args):
+    from . import png
+    for p in args.pngs:
+        print(p, json.dumps(png.stats(p)))
+    return 0
+
+
+def cmd_probe(args):
+    from . import td
+    snippet = Path(args.snippet).read_text(encoding="utf-8")
+    if "def run(" not in snippet:
+        sys.exit("snippet must define run(OUT) — see the toeloom README")
+    res = td.run_in_td(snippet, frames=args.frames, toe=args.toe,
+                       timeout=args.timeout)
+    print(json.dumps(res, indent=1, ensure_ascii=False))
+    return 1 if "error" in res else 0
+
+
+def cmd_harvest(args):
+    from . import catalog
+    out = Path(args.out) if args.out else catalog.CAT_PATH
+    old = {}
+    if out.exists():
+        with gzip.open(out, "rt", encoding="utf-8") as fh:
+            old = json.load(fh)
+    res = catalog.harvest(out)
+    ops = res["ops"]
+    npars = sum(len(v) for v in ops.values())
+    print("build %s %s: %d op types, %d params, %d create_to_n, "
+          "%d create-failures -> %s"
+          % (res.get("version"), res.get("build"), len(ops), npars,
+             len(res.get("create_to_n", {})), len(res.get("failed", [])), out))
+    if old:
+        if old.get("build") != res.get("build"):
+            print("build %s -> %s" % (old.get("build"), res.get("build")))
+        print(catalog.format_diff(catalog.catalog_diff(old, res)))
+    return 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(
+        prog="toeloom",
+        description="Weave TouchDesigner .toe files from declarative JSON specs.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("lint", help="validate a spec without TD (fail-closed)")
+    p.add_argument("spec")
+    p.set_defaults(fn=cmd_lint)
+
+    p = sub.add_parser("build", help="spec -> .toe (lint, weave, survival gate)")
+    p.add_argument("spec")
+    p.add_argument("out")
+    p.add_argument("--verify", metavar="SNIPPET_PY",
+                   help="after building, run this run(OUT) snippet in headless TD")
+    p.add_argument("--scaffold", help="base .toe to expand (default: TD's NewProject)")
+    p.add_argument("--force", action="store_true",
+                   help="build despite lint errors / missing catalog")
+    p.add_argument("--allow-build-mismatch", action="store_true",
+                   help="build although installed TD != catalog build")
+    p.add_argument("--no-layout", action="store_true",
+                   help="skip auto-placement of tile-less nodes")
+    p.set_defaults(fn=cmd_build)
+
+    p = sub.add_parser("verify", help="run a verify snippet against a .toe in headless TD")
+    p.add_argument("toe")
+    p.add_argument("snippet", nargs="?",
+                   help="run(OUT) snippet (default: generic node-error sweep)")
+    p.add_argument("--timeout", type=int, default=90)
+    p.set_defaults(fn=cmd_verify)
+
+    p = sub.add_parser("snap", help="render frames in a real TD, save TOPs as PNGs")
+    p.add_argument("toe")
+    p.add_argument("tops", nargs="+", metavar="/project1/x/out1")
+    p.add_argument("--frames", default="60", help="e.g. 60 or 30,150 (one launch)")
+    p.add_argument("--outdir")
+    p.add_argument("--realtime", action="store_true",
+                   help="wall-clock playback (default: deterministic non-realtime)")
+    p.set_defaults(fn=cmd_snap)
+
+    p = sub.add_parser("png", help="pixel stats of PNGs (white-out / blackness checks)")
+    p.add_argument("pngs", nargs="+")
+    p.set_defaults(fn=cmd_png)
+
+    p = sub.add_parser("probe", help="run a run(OUT) snippet in headless TD")
+    p.add_argument("snippet")
+    p.add_argument("--toe", help="probe against this .toe instead of a fresh scaffold")
+    p.add_argument("--frames", type=int, default=0)
+    p.add_argument("--timeout", type=int, default=90)
+    p.set_defaults(fn=cmd_probe)
+
+    p = sub.add_parser("harvest", help="re-harvest the type/param catalog from installed TD")
+    p.add_argument("--out", help="write to this .json.gz (default: the packaged catalog)")
+    p.set_defaults(fn=cmd_harvest)
+
+    args = ap.parse_args(argv)
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

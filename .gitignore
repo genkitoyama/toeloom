@@ -1,0 +1,26 @@
+# toeexpand / toecollapse working artifacts
+*.toe.dir/
+*.tox.dir/
+*.toc
+*.bkp*
+
+# sidecar authoring intermediates (regenerated per build)
+cparm_*.cparm
+cparm_*_spec.json
+table_*.table
+table_*_spec.json
+
+# python
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+
+# macOS
+.DS_Store
+
+# stray TD logs
+Log/
+*.log.txt
+.venv/
