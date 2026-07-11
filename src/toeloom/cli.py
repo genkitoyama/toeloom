@@ -8,6 +8,7 @@
     toeloom params  TOP:comp [operand]        param names/menus (no TD; instant)
     toeloom probe   snippet.py                run snippet on a fresh scaffold
     toeloom harvest                           re-harvest the catalog from TD
+    toeloom livesync out.toe                  save the OPEN TD + harvest knobs
 """
 import argparse
 import gzip
@@ -36,6 +37,13 @@ def cmd_build(args):
     from . import spec as spec_mod
     from .weave import WeaveError, build_toe, verify_toe
     spec = _load_spec(args.spec)
+    if args.mcp:                # bundle touchdesigner-mcp for live tweaking
+        from . import mcp as mcp_mod
+        try:
+            mcp_mod.attach_mcp(spec, args.mcp)
+        except ValueError as e:
+            print("BLOCKED: %s" % e)
+            return 1
     try:
         rep = build_toe(spec, args.out, scaffold=args.scaffold,
                         auto_layout=not args.no_layout, force=args.force,
@@ -160,6 +168,53 @@ def cmd_harvest(args):
     return 0
 
 
+def _knobs_bridge(toe, at):
+    """Harvest moved knobs from a saved .toe. Knob recovery rides on .toe
+    ingest, which toeloom does not have yet — bridge to td-json-net's
+    toedir/knobs.py ($TD_JSON_NET or the sibling checkout) until the ingest
+    port lands, then replace this with a native call."""
+    import os
+    import subprocess
+    root = os.environ.get("TD_JSON_NET")
+    cand = (Path(root).expanduser() if root
+            else Path(__file__).resolve().parents[2].parent / "td-json-net")
+    knobs_py = cand / "toedir" / "knobs.py"
+    if not knobs_py.is_file():
+        print("BLOCKED: knob harvest needs .toe ingest, which toeloom lacks "
+              "so far, and td-json-net was not found at %s "
+              "(set $TD_JSON_NET to its checkout)" % cand)
+        return 1
+    r = subprocess.run([sys.executable, str(knobs_py), str(toe), "--at", at],
+                       capture_output=True, text=True)
+    print((r.stdout or "").rstrip())
+    if r.returncode:
+        print((r.stderr or "").rstrip())
+    return r.returncode
+
+
+def cmd_livesync(args):
+    from . import mcp as mcp_mod
+    toe = Path(args.toe).expanduser()
+    if not args.no_save:
+        r = mcp_mod.exec_python(
+            "project.save()\nprint(project.folder + '/' + project.name)",
+            host=args.host, port=args.port)
+        if not r["success"]:
+            print("BLOCKED: %s" % (r["error"] or r["stderr"] or "exec failed"))
+            print("  (save manually in TD, then re-run with --no-save)")
+            return 1
+        lines = (r["stdout"] or "").strip().splitlines()
+        saved = lines[-1] if lines else ""
+        if saved and Path(saved).expanduser().resolve() != toe.resolve():
+            print("BLOCKED: the open TD saved a different file: %s" % saved)
+            print("  (refusing to harvest %s — stale knob values)" % toe)
+            return 1
+        print("saved -> %s" % (saved or toe))
+    if not toe.exists():
+        sys.exit("no such .toe: %s" % toe)
+    return _knobs_bridge(toe, args.at)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="toeloom",
@@ -184,6 +239,10 @@ def main(argv=None):
                    help="skip auto-placement of tile-less nodes")
     p.add_argument("--builddir",
                    help="where intermediates live (default: <out dir>/build)")
+    p.add_argument("--mcp", metavar="TOX_OR_DIR",
+                   help="bundle touchdesigner-mcp's mcp_webserver_base as an "
+                        "external tox for live tweaking (path to the "
+                        "extracted touchdesigner-mcp-td folder; or $TD_MCP_TOX)")
     p.set_defaults(fn=cmd_build)
 
     p = sub.add_parser("verify", help="run a verify snippet against a .toe in headless TD")
@@ -221,6 +280,17 @@ def main(argv=None):
     p = sub.add_parser("harvest", help="re-harvest the type/param catalog from installed TD")
     p.add_argument("--out", help="write to this .json.gz (default: the packaged catalog)")
     p.set_defaults(fn=cmd_harvest)
+
+    p = sub.add_parser("livesync",
+                       help="save the OPEN TD via touchdesigner-mcp, then "
+                            "harvest moved knobs (the one TD-open command)")
+    p.add_argument("toe", help="the .toe being tuned (must be what TD has open)")
+    p.add_argument("--at", default="project1")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=9981)
+    p.add_argument("--no-save", action="store_true",
+                   help="skip project.save() (already saved manually in TD)")
+    p.set_defaults(fn=cmd_livesync)
 
     args = ap.parse_args(argv)
     return args.fn(args)
