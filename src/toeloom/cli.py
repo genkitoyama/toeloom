@@ -5,6 +5,7 @@
     toeloom verify  out.toe snippet.py        run snippet in headless TD
     toeloom snap    out.toe /path/to/top ...  frames -> PNGs (+pixel stats)
     toeloom png     out.png ...               pixel stats of existing PNGs
+    toeloom params  TOP:comp [operand]        param names/menus (no TD; instant)
     toeloom probe   snippet.py                run snippet on a fresh scaffold
     toeloom harvest                           re-harvest the catalog from TD
 """
@@ -93,6 +94,32 @@ def cmd_png(args):
     return 0
 
 
+def cmd_params(args):
+    from . import catalog
+    try:
+        catalog.require()
+    except catalog.CatalogMissing as e:
+        sys.exit(str(e))
+    td_type = catalog.resolve_type(args.type) or args.type
+    plist = catalog.pars(td_type)
+    if not plist:
+        sys.exit("unknown type %r (build %s)" % (args.type, catalog.catalog_build()))
+    if args.param:
+        for p in plist:
+            if p[0] == args.param or catalog._seq_normalize(args.param) == p[0]:
+                print(json.dumps({"name": p[0], "style": p[1], "default": p[2],
+                                  "menu": p[3], "label": p[4],
+                                  "range": p[5] if len(p) > 5 else None},
+                                 ensure_ascii=False, indent=1))
+                return 0
+        sys.exit("param %r not found on %s" % (args.param, td_type))
+    for p in plist:
+        menu = (" menu=%s" % p[3]) if p[3] else ""
+        rng = (" range=%s" % p[5]) if len(p) > 5 and p[5] else ""
+        print("%-24s %-8s default=%r%s%s  (%s)" % (p[0], p[1], p[2], menu, rng, p[4]))
+    return 0
+
+
 def cmd_probe(args):
     from . import td
     snippet = Path(args.snippet).read_text(encoding="utf-8")
@@ -168,6 +195,11 @@ def main(argv=None):
     p = sub.add_parser("png", help="pixel stats of PNGs (white-out / blackness checks)")
     p.add_argument("pngs", nargs="+")
     p.set_defaults(fn=cmd_png)
+
+    p = sub.add_parser("params", help="param names/menus/defaults of a type (no TD; instant)")
+    p.add_argument("type", help="e.g. TOP:comp or compositeTOP")
+    p.add_argument("param", nargs="?", help="one param for full detail (menu tokens, range)")
+    p.set_defaults(fn=cmd_params)
 
     p = sub.add_parser("probe", help="run a run(OUT) snippet in headless TD")
     p.add_argument("snippet")
