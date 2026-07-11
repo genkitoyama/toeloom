@@ -5,25 +5,33 @@ def run(OUT):
     vm = op(base + '/signals/val')
     btns = op(base + '/commands/btns')
 
+    def weights():
+        return [round(logic.W(i), 6) for i in range(logic.NumVideos)]
+
     # Model: initial state
     res['num_states'] = logic.NumStates
+    res['num_videos'] = logic.NumVideos
     res['state_initial'] = logic.State
-    res['deck_a_video'] = logic.DeckA
-    res['cross_initial'] = round(logic.Cross, 3)
     res['state_name'] = logic.StateName
+    res['weights_initial'] = weights()
+    res['weights_sum_1'] = abs(sum(weights()) - 1.0) < 1e-9
 
-    # use case: advance (button/timer both end up here)
-    logic.Next()
-    res['state_after_next'] = logic.State
-    res['name_after_next'] = logic.StateName
-    res['inactive_deck_loaded'] = logic.DeckB     # deck B got state 1's video
-    res['cross_in_range'] = 0.0 <= logic.Cross <= 1.0
+    # THE fix under test: transitions must never jump the weight vector.
+    # Headless absTime is frozen, so k stays ~0 and the captured origin is
+    # exactly what W() returns — before/after every Goto the weights must be
+    # identical (any discontinuity here was the reported hard cut).
+    continuous = True
+    for _ in range(2):                       # 2nd call = interrupt mid-"fade"
+        before = weights()
+        logic.Next()
+        continuous = continuous and (weights() == before)
+    res['weights_continuous_at_interrupt'] = continuous
+    res['state_after_two_next'] = logic.State
+    res['weights_sum_still_1'] = abs(sum(weights()) - 1.0) < 1e-9
 
-    logic.Next()
-    res['state_2'] = logic.State
-    res['deck_a_reloaded'] = logic.DeckA          # back to deck A, video 2
-    logic.Next()
-    res['loop_back_to_0'] = logic.State           # 3 states -> loops to 0
+    for _ in range(3):
+        logic.Next()
+    res['loop_back_to_0'] = logic.State      # 5 states -> loops to 0
 
     # ViewModel channels follow the Model (cook: uncooked CHOPs read None)
     vm.cook(force=True)
@@ -38,7 +46,7 @@ def run(OUT):
     res['btn_during_pulse'] = float(btns['Next'])
 
     # movies actually resolved to real files?
-    for i in range(3):
+    for i in range(5):
         m = op(base + '/screen/mv%d' % i)
         res['mv%d_file_ok' % i] = bool(m.par.file.eval()) and not m.errors(recurse=False)
 

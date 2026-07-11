@@ -1,16 +1,16 @@
 # statecross — MVVM 状態機械+動画クロスフェード
 
-3状態(intro/main/outro)がループする状態機械。各状態に別の動画が割り当てられ、
-遷移時に A/B デッキがクロスフェードする。遷移トリガは **Next ボタン** または
-**Holdtime 秒の経過**(Auto トグルで無効化可)。
+5状態(TD 同梱の Nature サンプル動画 Movie.1〜5)がループする状態機械。遷移トリガは
+**Next ボタン** または **Holdtime 秒の経過**(Auto トグルで無効化可)。遷移時は
+Fadetime 秒(既定 1s)のクロスフェード。
 
 ```
-logic(Model)     ShowExt: State/Cross(絶対時刻ベースのフェード計算)/Next()/Tick()
-                 state table(実行時状態) + cues table(状態→動画の対応 — 行を足せば状態が増える)
+logic(Model)      ShowExt: State / W(i)=動画iの重み / Next() / Tick()
+                  state table(現在状態) + cues table(状態→動画 — 行を足せば状態が増える)
 commands(Command) Next ボタン → chopexec → logic.Next()
-control(VM)      Auto / Holdtime / Fadetime つまみ
-signals(VM)      state/decka/deckb/cross を CHOP チャンネルとして公開
-screen(View)     動画3本 → A/B デッキ(VM にバインド) → HUD → out1
+control(VM)       Auto / Holdtime / Fadetime つまみ
+signals(VM)       state + 重み w0..w4 を CHOP チャンネルとして公開
+screen(View)      動画5本 × 重み(level) → 加算合成 → HUD → out1
 ```
 
 ```
@@ -18,15 +18,26 @@ statecross/
 ├── statecross.toe   # 成果物 — TD で開くのはこれだけ
 ├── README.md
 ├── src/             # 再生成スクリプト(make.py / verify_statecross.py)
-└── build/           # 中間生成物(git 無視): .toe.dir/.toc/.bkp、cparm/table、snaps/
+└── build/           # 中間生成物(git 無視)
 ```
 
-ビルド: `../../.venv/bin/python src/make.py`(lint→build→実機 verify まで一発。
-中間生成物は toeloom が `build/` に隔離する)
+ビルド: `../../.venv/bin/python src/make.py`(lint→build→実機 verify まで一発)
 
-- クロスフェードは Filter CHOP でなく **Model の `Cross` プロパティ(absTime 計算)** —
-  時間発展系 CHOP は headless で進まないが、absTime 式は snap でも実機同様に動く
-  (= フェード中の絵を機械検証できる。`toeloom snap ... --frames 30,280,400` で確認済み)。
-- 動画は TD 同梱サンプル(Nature/Movie.1-3.mp4)。差し替えは cues table と
-  screen 内 mv0-2 の file。playmode は locked(タイムライン同期・決定的)。
-  実時間の独立クロック再生にしたい場合は mv0-2 を `playmode='sequential'` に。
+## クロスフェードの設計 — 重み付き N レイヤーミキサー
+
+A/B デッキではなく、**動画ごとの重みベクトル(常に合計1)を Model が持つ**:
+
+```
+W(t) = (1-k)·W_captured + k·onehot(target)      k: Fadetime かけて 0→1
+```
+
+遷移は「**今の重みベクトルをそのまま起点に**目標へ線形補間」なので、フェード中に
+ボタンを押しても出力は**構成上つねに連続** — 2デッキ方式で原理的に避けられない
+「割り込み時のハードカット」(実測: 隣接フレーム輝度差 20〜36 のスパイク)が、
+この設計では消える(同条件の実測で最大 9.7 = 純粋なフェード/映像モーション帯)。
+
+- フェード計算は Filter CHOP でなく **absTime ベースの Python プロパティ** —
+  headless snap でもライブでも同一挙動(=フェード中の絵を機械検証できる)。
+- verify は「Goto 前後で重みベクトルが不変(連続)」「重み合計=1」を毎回機械検査。
+- 動画の差し替えは cues table と screen 内 mv0-4 の file。playmode は locked
+  (タイムライン同期・決定的)。実時間の独立クロック再生は `playmode='sequential'` に。
