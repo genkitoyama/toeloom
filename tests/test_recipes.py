@@ -334,3 +334,54 @@ class TestMvvmRecipes(unittest.TestCase):
             R.command_buttons("commands", ["fireNow"])     # no leading capital
         with self.assertRaises(ValueError):
             R.command_buttons("commands", ["FireNow"])     # inner capital
+
+
+class TestMvvmCompose(unittest.TestCase):
+    """mvvm_compose = the house rules as code: one-row flow order, role
+    colors, per-module Annotate boxes, overview header."""
+
+    def _spec(self):
+        model = R.logic_comp("logic", "E", "class E:\n\tpass\n")
+        model["note"] = "model body"
+        cmd = R.command_buttons("commands", ["Go"])
+        cmd["note"] = "command body"
+        vm = R.control_panel("control", [])
+        vm["title"] = "VM: knobs"
+        vm["note"] = "vm body"
+        view = {"node": "screen", "type": "COMP:base", "note": "binds only",
+                "children": [{"node": "out1", "type": "TOP:out"}]}
+        return R.mvvm_compose("show", model=model, commands=cmd,
+                              viewmodels=[vm], views=[view],
+                              exports=["screen/out1"],
+                              overview=("show", "overview body"))
+
+    def test_one_row_flow_order(self):
+        by = {c["node"]: c for c in self._spec()["add"][0]["children"]}
+        self.assertEqual([by[n]["tile"] for n in ("commands", "logic", "control", "screen")],
+                         [[0, 0], [350, 0], [700, 0], [1050, 0]])
+        self.assertEqual(by["out1"]["tile"], [1400, 0])   # export out after the row
+
+    def test_role_colors_applied(self):
+        by = {c["node"]: c for c in self._spec()["add"][0]["children"]}
+        self.assertEqual(by["commands"]["color"], list(R.MVVM_COLORS["command"]))
+        self.assertEqual(by["logic"]["color"], list(R.MVVM_COLORS["model"]))
+        self.assertEqual(by["control"]["color"], list(R.MVVM_COLORS["viewmodel"]))
+        self.assertEqual(by["screen"]["color"], list(R.MVVM_COLORS["view"]))
+
+    def test_annotate_boxes_and_titles(self):
+        by = {c["node"]: c for c in self._spec()["add"][0]["children"]}
+        self.assertEqual(by["note_commands"]["params"]["Titletext"], "Command")
+        self.assertEqual(by["note_logic"]["params"]["Titletext"], "Model")
+        self.assertEqual(by["note_control"]["params"]["Titletext"], "VM: knobs")
+        self.assertEqual(by["note_screen"]["params"]["Titletext"], "View")
+        self.assertEqual(by["note_logic"]["params"]["Bodytext"], "model body")
+        self.assertEqual(by["note_overview"]["params"]["Bodytext"], "overview body")
+        # box wraps its module: text top, node in the bottom area
+        self.assertEqual(by["note_logic"]["tile"], [315, -30, 220, 310])
+
+    def test_title_key_is_consumed_and_spec_lints_clean(self):
+        from toeloom import spec as S
+        spec = self._spec()
+        self.assertNotIn("title", str(spec["add"][0]["children"]))
+        errs = S.errors(S.lint(spec))
+        self.assertEqual(errs, [], S.format_issues(errs))

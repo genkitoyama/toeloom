@@ -69,8 +69,7 @@ CLI = `/Users/tozangenki/Documents/dev/toeloom/.venv/bin/toeloom`、
 | **View** | 生成/合成/ポスト/出力モジュール群。**バインドするだけ**(`local_ctrl`/wires/式)— メソッドを呼ばない・logic を参照しない | 生成系 recipes |
 | **Command** | 入力→Model の**唯一の**逆方向経路: ボタン/OSC/MIDI → chopexec → `op('../logic').Method()` | `command_buttons()` |
 
-- **色ルール(役割が一目で分かるように COMP ノード色と Annotate 囲みボックスを同色に)**: Model=青(0.25,0.42,0.72) / Command=赤(0.72,0.35,0.30) / ViewModel=緑(0.32,0.60,0.38) / View=橙(0.80,0.52,0.24) — `R.MVVM_COLORS`。logic_comp/command_buttons/control_panel は既定で自分の役割色が付く。View モジュール(自由形 dict)は `"color": R.MVVM_COLORS["view"]` を自分で付ける。
-- モジュール群は**1行に MVVM フロー順**(Command→Model→VM→View→out)で手動 tile し、各モジュールを `R.annotate`(tall box: 上=説明文 / 下=ノード)で囲む — 実例 statecross の `_annotate_modules()`。
+- **組み立ては `R.mvvm_compose(name, model=, commands=, viewmodels=[], views=[], wires=, exports=, overview=(題,説明))` — house rules が全部コードで自動適用される**: 1行フロー配置(Command→Model→VM→View→out)・役割色(`R.MVVM_COLORS`: Model=青/Command=赤/ViewModel=緑/View=橙、ノード色と囲みボックス同色)・モジュールごとの Annotate 囲みボックス(上=説明文/下=ノード、重なりなし)・全体ヘッダー。各モジュール dict に `note`(ボックス本文・日本語可)と任意 `title` を付けるだけ。手動で並べない。
 - ロジックが数百行に育ったら Model の中で Clean Architecture の依存規則を適用: 純粋 Python を `external` .py に出し(**TD 非依存=単体テスト可能**)、TD API に触る面を Extension に薄く残す。
 - 実例: `toeloom/tests/test_integration.py` の `build_mvvm_spec()`(最小形)と `toeloom/examples/statecross/`(状態機械+動画クロスフェード — absTime 計算の Cross プロパティで**フェードを snap で機械検証できる**実戦形)。
 

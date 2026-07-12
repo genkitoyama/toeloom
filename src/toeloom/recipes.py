@@ -18,6 +18,7 @@ tile: every function defaults tile to **None** = leave placement to the
 auto-layout (build_toe applies it). Pass an explicit tuple only when a fixed
 position matters.
 """
+from . import compose as compose_mod
 
 
 def _tiled(d, tile):
@@ -97,6 +98,69 @@ def annotate(node, title, body="", tile=(0, 0, 400, 200), color=None):
     if color:
         d["color"] = list(color)
     return d          # no role: it would become an op comment under the box
+
+
+# ---------------------------------------------------------------- MVVM: compose (house rules)
+def mvvm_compose(name, model, views, commands=None, viewmodels=None,
+                 wires=None, exports=None, base="project1", overview=None,
+                 x_step=350, box=(220, 310)):
+    """Compose an MVVM show following the house rules, so every generated
+    .toe reads the same way:
+
+      - modules hand-tiled in ONE ROW in MVVM flow order:
+        Command -> Model -> ViewModel(s) -> View(s) -> exported outs
+      - role colors (MVVM_COLORS) on each module COMP
+      - an Annotate region box per module (text on top, node in the bottom
+        area — nothing overlaps) in the same role color
+      - an overview header box above the row
+
+    Per-module text: set `note` (the box body; Japanese fine) and optionally
+    `title` (box title; defaults to the role label, or 'Role: name' when a
+    role has several modules). `title` is consumed here — it is not a spec
+    key. overview: (title, body) for the header box.
+
+    wires/exports/base pass through to compose()."""
+    groups = []
+    if commands is not None:
+        groups.append(("command", "Command", [commands]))
+    groups.append(("model", "Model", [model]))
+    groups.append(("viewmodel", "ViewModel", list(viewmodels or [])))
+    groups.append(("view", "View", list(views)))
+
+    ordered, meta = [], []
+    for role, label, mods in groups:
+        multi = len(mods) > 1
+        for m in mods:
+            bare = str(m["node"]).strip("/").split("/")[-1]
+            default_title = "%s: %s" % (label, bare) if multi else label
+            title = m.pop("title", default_title)
+            body = m.get("note") or m.get("role") or ""
+            m.setdefault("color", list(MVVM_COLORS[role]))
+            m["tile"] = [len(ordered) * x_step, 0]
+            ordered.append(m)
+            meta.append((bare, role, title, body))
+
+    spec = compose_mod.compose(name, ordered, base=base, wires=wires, exports=exports)
+    show = spec["add"][0]
+    n = len(ordered)
+    module_names = {bare for bare, _, _, _ in meta}
+    outs = [c for c in show["children"]
+            if c.get("type") == "TOP:out" and c["node"] not in module_names]
+    for j, o in enumerate(outs):                # compose's default sits mid-row
+        o["tile"] = [n * x_step, -j * 150]
+
+    bw, bh = box
+    for i, (bare, role, title, body) in enumerate(meta):
+        show["children"].append(annotate(
+            "note_" + bare, title, body,
+            tile=(i * x_step - 35, -30, bw, bh), color=MVVM_COLORS[role]))
+
+    o_title, o_body = overview if overview else (name, "")
+    width = n * x_step + 130 + 70
+    show["children"].append(annotate(
+        "note_overview", o_title, o_body,
+        tile=(-35, bh + 20, width, 130), color=(0.45, 0.45, 0.5)))
+    return spec
 
 
 # ---------------------------------------------------------------- MVVM: model + commands

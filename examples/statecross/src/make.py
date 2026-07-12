@@ -35,7 +35,6 @@ import sys
 from pathlib import Path
 
 from toeloom import recipes as R
-from toeloom.compose import compose
 from toeloom.weave import build_and_verify
 
 HERE = Path(__file__).resolve().parent          # src/
@@ -51,6 +50,8 @@ def build_spec():
     logic = R.logic_comp("logic", "ShowExt", EXT_CODE,
                          external="src/show_ext.py",
                          state_rows=[["index", "0"]])
+    logic["note"] = ("状態機械の本体。promotedメソッド=ユースケース。コードは "
+                     "src/show_ext.py(編集はそちら)、状態→動画の対応は cues テーブル。")
     logic["children"].append(
         {"node": "cues", "type": "DAT:table",
          "table_spec": {"rows": [["name", "video"],
@@ -59,6 +60,7 @@ def build_spec():
          "role": "config: state -> video index (add rows to add states)"})
 
     commands = R.command_buttons("commands", ["Next"], target="../logic")
+    commands["note"] = "Next ボタン → logic.Next()。入力から Model への唯一の経路。"
 
     control = R.control_panel("control", [
         {"name": "Auto", "type": "Toggle", "default": True,
@@ -68,6 +70,8 @@ def build_spec():
         {"name": "Fadetime", "type": "Float", "default": 1.0, "min": 0.05, "max": 10,
          "label": "Fade Time (s)"},
     ])
+    control["title"] = "ViewModel: つまみ"
+    control["note"] = "Auto=自動遷移 / Holdtime=保持秒 / Fadetime=フェード秒"
 
     weight_chans = {"const0name": "state",
                     "const0value": {"expr": "op('../logic').State", "default": 0}}
@@ -76,7 +80,8 @@ def build_spec():
         weight_chans["const%dvalue" % (i + 1)] = {
             "expr": "op('../logic').W(%d)" % i, "default": 1 if i == 0 else 0}
     signals = {"node": "signals", "type": "COMP:base",
-               "color": list(R.MVVM_COLORS["viewmodel"]),
+               "title": "ViewModel: 信号",
+               "note": "Model の状態を CHOP チャンネル化(state, w0..w4=各動画の重み)",
                "role": "ViewModel: model state as bindable channels",
                "children": [
                    {"node": "val", "type": "CHOP:constant", "params": weight_chans,
@@ -94,7 +99,7 @@ def build_spec():
                                                   "default": 1 if i == 0 else 0}},
                        "role": "video %d x its mix weight" % i})
     screen = {"node": "screen", "type": "COMP:base",
-              "color": list(R.MVVM_COLORS["view"]),
+              "note": "動画5本×重み→加算合成→HUD。signals にバインドするだけ(logic を参照しない)",
               "role": "View: binds to the ViewModel only",
               "children": [
                   {"node": "vm", "type": "CHOP:in",
@@ -119,45 +124,16 @@ def build_spec():
                   R.out_top("out1", "mix"),
               ]}
 
-    spec = compose("statecross", [logic, commands, control, signals, screen],
-                   wires=[{"to": "screen", "in": "vm", "from": "signals/vmOut"}],
-                   exports=["screen/out1"])
-    _annotate_modules(spec)
-    return spec
-
-
-def _annotate_modules(spec):
-    """Network comment boxes (Annotate COMP) documenting the MVVM layout.
-
-    The six top-level nodes are hand-tiled in ONE ROW in MVVM flow order
-    (Command -> Model -> ViewModel -> View -> out), 350px apart, so each
-    module gets a tall region box with the TEXT AT THE TOP and the node in
-    the bottom area — nothing overlaps. Box and node share the role color
-    (R.MVVM_COLORS)."""
-    show = spec["add"][0]
-    by = {c["node"]: c for c in show["children"]}
-
-    ORDER = [
-        # name       x     title                  body                                    role color
-        ("commands", 0,    "Command",             "Next ボタン → logic.Next()。入力から Model への唯一の経路。", "command"),
-        ("logic",    350,  "Model",               "状態機械の本体。promotedメソッド=ユースケース。コードは src/show_ext.py(編集はそちら)、状態→動画の対応は cues テーブル。", "model"),
-        ("control",  700,  "ViewModel: つまみ",    "Auto=自動遷移 / Holdtime=保持秒 / Fadetime=フェード秒", "viewmodel"),
-        ("signals",  1050, "ViewModel: 信号",      "Model の状態を CHOP チャンネル化(state, w0..w4=各動画の重み)", "viewmodel"),
-        ("screen",   1400, "View",                "動画5本×重み→加算合成→HUD。signals にバインドするだけ(logic を参照しない)", "view"),
-    ]
-    for name, x, title, body, role in ORDER:
-        by[name]["tile"] = [x, 0]
-        show["children"].append(R.annotate(
-            "note_" + name, title, body,
-            tile=(x - 35, -30, 220, 310), color=R.MVVM_COLORS[role]))
-    by["out1"]["tile"] = [1750, 0]              # compose's default would sit inside a box
-
-    show["children"].append(R.annotate(
-        "note_overview", "statecross — MVVM 状態機械",
-        "5状態(=5動画)がループ。Next ボタン or Holdtime 秒経過で遷移し、"
-        "Fadetime 秒のクロスフェード(重み付きミキサー: 割り込みでもカット無し)。"
-        "流れ: Command → Model → ViewModel → View → out1。色=役割(青=Model/赤=Command/緑=ViewModel/橙=View)",
-        tile=(-35, 330, 1620, 130), color=(0.45, 0.45, 0.5)))
+    return R.mvvm_compose(
+        "statecross", model=logic, commands=commands,
+        viewmodels=[control, signals], views=[screen],
+        wires=[{"to": "screen", "in": "vm", "from": "signals/vmOut"}],
+        exports=["screen/out1"],
+        overview=("statecross — MVVM 状態機械",
+                  "5状態(=5動画)がループ。Next ボタン or Holdtime 秒経過で遷移し、"
+                  "Fadetime 秒のクロスフェード(重み付きミキサー: 割り込みでもカット無し)。"
+                  "流れ: Command → Model → ViewModel → View → out1。"
+                  "色=役割(青=Model/赤=Command/緑=ViewModel/橙=View)"))
 
 
 if __name__ == "__main__":
