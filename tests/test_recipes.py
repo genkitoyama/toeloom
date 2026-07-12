@@ -385,3 +385,31 @@ class TestMvvmCompose(unittest.TestCase):
         self.assertNotIn("title", str(spec["add"][0]["children"]))
         errs = S.errors(S.lint(spec))
         self.assertEqual(errs, [], S.format_issues(errs))
+
+
+class TestExtensionSkeleton(unittest.TestCase):
+    """extension_skeleton = the canonical Model-code starting point, with the
+    live-edit traps (zombie heartbeats, total promoted APIs) pre-encoded."""
+
+    def test_parses_and_substitutes_class_name(self):
+        import ast
+        src = R.extension_skeleton("CueExt")
+        ast.parse(src)
+        self.assertIn("class CueExt:", src)
+        self.assertIn("self.ownerComp.ext.CueExt is self", src)
+
+    def test_generation_guard_precedes_reschedule(self):
+        src = R.extension_skeleton("E")
+        self.assertLess(src.index("_is_current"), src.index("finally"))
+        self.assertIn("TICK_FRAMES = 30", src)
+        self.assertIn("delayFrames=self.TICK_FRAMES", src)
+
+    def test_custom_tick_frames(self):
+        self.assertIn("TICK_FRAMES = 60", R.extension_skeleton("E", tick_frames=60))
+
+    def test_no_tick_variant_is_minimal(self):
+        import ast
+        src = R.extension_skeleton("E", tick=False)
+        ast.parse(src)
+        self.assertNotIn("Tick", src)
+        self.assertIn("self.ownerComp = o", src)
