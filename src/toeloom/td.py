@@ -17,23 +17,68 @@ from pathlib import Path
 from . import patch
 
 # ---------------------------------------------------------------- platform
-# Everything platform-specific lives in this block. v0.1 supports macOS;
-# Windows support = replace these lookups (Program Files layout, .exe
-# suffixes, tasklist instead of pgrep) — nothing below the line cares.
+# Everything platform-specific lives in this block: install discovery, the
+# toe*/TD binary layout, the build-number lookup, and the running-TD guard.
+# Nothing below the line cares which OS this is.
+# (Windows paths are best-effort and NOT yet verified against a real
+# Windows TD install — TD_APP / TD_SCAFFOLD override everything.)
 import os
+import re
+import sys
 
-TD_APP = os.environ.get("TD_APP", "/Applications/TouchDesigner.app")
-TOEEXPAND = TD_APP + "/Contents/MacOS/toeexpand"
-TOECOLLAPSE = TD_APP + "/Contents/MacOS/toecollapse"
-TDBIN = TD_APP + "/Contents/MacOS/TouchDesigner"
+_IS_WIN = sys.platform == "win32"
+
+
+def _win_default_app(programfiles=None):
+    """Newest 'TouchDesigner.<build>' folder under Program Files\\Derivative.
+    Best-effort default — $TD_APP overrides. Returns a path even when nothing
+    is installed (require_tools turns that into an actionable error)."""
+    root = Path(programfiles
+                or os.environ.get("PROGRAMFILES", r"C:\Program Files"))
+    root = root / "Derivative"
+
+    def _key(p):
+        return tuple(int(t) for t in re.findall(r"\d+", p.name)) or (0,)
+    try:
+        installs = sorted((p for p in root.glob("TouchDesigner*")
+                           if p.is_dir()), key=_key)
+    except OSError:
+        installs = []
+    return str(installs[-1]) if installs else str(root / "TouchDesigner")
+
+
+def _tool_paths(td_app, is_win=None):
+    """(toeexpand, toecollapse, TD binary, default scaffold) for an install."""
+    if is_win is None:
+        is_win = _IS_WIN
+    if is_win:
+        b = os.path.join(td_app, "bin")
+        return (os.path.join(b, "toeexpand.exe"),
+                os.path.join(b, "toecollapse.exe"),
+                os.path.join(b, "TouchDesigner.exe"),
+                os.path.join(td_app, "Samples", "Setup", "Base",
+                             "NewProject.toe"))
+    return (td_app + "/Contents/MacOS/toeexpand",
+            td_app + "/Contents/MacOS/toecollapse",
+            td_app + "/Contents/MacOS/TouchDesigner",
+            td_app + "/Contents/Resources/tfs/Samples/Setup/Base/NewProject.toe")
+
+
+TD_APP = os.environ.get("TD_APP") or (
+    _win_default_app() if _IS_WIN else "/Applications/TouchDesigner.app")
+TOEEXPAND, TOECOLLAPSE, TDBIN, _DEFAULT_SCAFFOLD = _tool_paths(TD_APP)
 # TD ships a pristine project scaffold — no need to bundle a .toe of our own
-SCAFFOLD = os.environ.get(
-    "TD_SCAFFOLD", TD_APP + "/Contents/Resources/tfs/Samples/Setup/Base/NewProject.toe")
+SCAFFOLD = os.environ.get("TD_SCAFFOLD", _DEFAULT_SCAFFOLD)
 
 
 def app_build():
     """Build number of the installed TD (e.g. '2025.32460') WITHOUT launching
-    it (Info.plist CFBundleVersion). None when unavailable."""
+    it. macOS: Info.plist CFBundleVersion. Windows: parsed from the install
+    folder name ('TouchDesigner.2025.32460' — keep the stock name, else the
+    build gate has nothing to compare). None when unavailable."""
+    if _IS_WIN:
+        m = re.search(r"TouchDesigner\.([\d.]+\d)", Path(TD_APP).name)
+        return m.group(1) if m else None
     try:
         import plistlib
         with open(TD_APP + "/Contents/Info.plist", "rb") as fh:
@@ -44,6 +89,11 @@ def app_build():
 
 def td_running():
     """True when a TouchDesigner GUI process is up."""
+    if _IS_WIN:
+        out = subprocess.run(
+            ["tasklist", "/FI", "IMAGENAME eq TouchDesigner.exe", "/NH"],
+            capture_output=True, text=True)
+        return "TouchDesigner.exe" in (out.stdout or "")
     out = subprocess.run(["pgrep", "-f", "MacOS/TouchDesigner"],
                          capture_output=True, text=True)
     return bool(out.stdout.strip())
@@ -56,10 +106,12 @@ def require_tools(need_scaffold=True):
     if need_scaffold and not Path(SCAFFOLD).exists():
         missing.append(SCAFFOLD)
     if missing:
+        hint = (r"C:\Program Files\Derivative\TouchDesigner.<build>" if _IS_WIN
+                else "/Applications/TouchDesigner.app")
         raise RuntimeError(
             "TouchDesigner tools not found:\n  " + "\n  ".join(missing)
-            + "\nSet TD_APP to your TouchDesigner.app "
-              "(current: %s), or TD_SCAFFOLD for the scaffold." % TD_APP)
+            + "\nSet TD_APP to your TouchDesigner install (e.g. %s; "
+              "current: %s), or TD_SCAFFOLD for the scaffold." % (hint, TD_APP))
 # ---------------------------------------------------------------- /platform
 
 

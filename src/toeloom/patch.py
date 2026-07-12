@@ -48,6 +48,14 @@ DEFAULT_FLAGS = "=  viewer 1 parlanguage 0"     # minimal flags seen on real lea
 FALLBACK_WH = [130, 72]
 
 
+def _write_text(path, text):
+    """Sidecar files must stay LF even on Windows — text-mode default newline
+    translation would emit CRLF and upset toecollapse round-trips (and byte
+    exactness). Not Path.write_text(newline=...) — that needs py3.10."""
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+
+
 def _strip(s):
     return s.lstrip(BOM).strip()
 
@@ -358,9 +366,9 @@ def _graft_node(root, toc, add, report, warnings, dry):
             src, dst = gdir / orig, root / new
             dst.parent.mkdir(parents=True, exist_ok=True)
             if orig == base + ".n":
-                dst.write_text("\n".join(n_lines) + "\n", encoding="utf-8")
+                _write_text(dst, "\n".join(n_lines) + "\n")
             elif orig == base + ".parm":
-                dst.write_text("\n".join(p_lines) + "\n", encoding="utf-8")
+                _write_text(dst, "\n".join(p_lines) + "\n")
             else:
                 dst.write_bytes(src.read_bytes())
         _register_toc(toc, parent, remapped, warnings)
@@ -398,7 +406,7 @@ def add_node(root, toc, add, report, warnings, dry):
         if not dry:
             extpath = root.parent / ext
             extpath.parent.mkdir(parents=True, exist_ok=True)
-            extpath.write_text(add.get("code", add.get("text")) or "", encoding="utf-8")
+            _write_text(extpath, add.get("code", add.get("text")) or "")
         add = dict(add)
         add["params"] = dict(add.get("params") or {})
         add["params"].setdefault("file", ext)
@@ -500,15 +508,15 @@ def add_node(root, toc, add, report, warnings, dry):
     toc_adds += [node + suf for suf in files_src]
     if not dry:
         (root / node).parent.mkdir(parents=True, exist_ok=True)
-        (root / (node + ".n")).write_text(n_text, encoding="utf-8")
+        _write_text(root / (node + ".n"), n_text)
         if parm_text is not None:
-            (root / (node + ".parm")).write_text(parm_text, encoding="utf-8")
+            _write_text(root / (node + ".parm"), parm_text)
         if text_blob is not None:
             (root / (node + ".text")).write_bytes(text_blob)
         if cparm_src is not None:
             (root / (node + ".cparm")).write_bytes(Path(cparm_src).read_bytes())
         if network_blob is not None:
-            (root / (node + ".network")).write_text(network_blob, encoding="utf-8")
+            _write_text(root / (node + ".network"), network_blob)
         for suf, src in files_src.items():
             (root / (node + suf)).write_bytes(Path(src).read_bytes())
         _register_toc(toc, parent, toc_adds, warnings)
@@ -542,7 +550,7 @@ def patch_node(n_path, edit, node, report, dry):
         _apply_flags(lines, edit["flags"])
         report.append(("flags", node, _flags_line(edit["flags"])))
     if not dry:
-        n_path.write_text("\n".join(lines), encoding="utf-8")
+        _write_text(n_path, "\n".join(lines))
 
 
 def patch_parm(parm_path, params, node, report, dry):
@@ -551,7 +559,7 @@ def patch_parm(parm_path, params, node, report, dry):
     for name in params:
         report.append(("edit-parm", node, name))
     if not dry:
-        parm_path.write_text("\n".join(lines), encoding="utf-8")
+        _write_text(parm_path, "\n".join(lines))
 
 
 # ---- driver --------------------------------------------------------------
@@ -589,5 +597,5 @@ def patch_dir(toedir, spec, dry=False):
                 warnings.append("edit: %s has no .parm file -- add it via 'add' instead" % node)
 
     if toc is not None and additions and not dry:
-        toc_path.write_text("\n".join(toc), encoding="utf-8")
+        _write_text(toc_path, "\n".join(toc))
     return report, warnings
