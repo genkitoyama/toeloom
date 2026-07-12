@@ -20,7 +20,7 @@ CLI = `/Users/tozangenki/Documents/dev/toeloom/.venv/bin/toeloom`、
 | `toeloom snap out.toe /path/top --frames 30,150` / `snap.snap()` | **見た目の自己検証**: 実TDでNフレーム回しTOP→PNG(+ピクセル統計)。1起動で複数フレーム | 起動 |
 | `toeloom png x.png` / `png.stats/sample/mean_abs_diff` | PNG ピクセル実測。白飛び/全消え/mono化は**必ずこれで測る**(目視・バイト長は誤診断) | 不要 |
 | `toeloom probe probe.py` / `td.run_in_td()` | API/挙動を実機に聞く(`run(OUT)` を素の scaffold で実行) | 起動 |
-| `recipes.py` | **検証済みパターン**(instancing/feedback/orbit_cam/render/COMP出力/audio_bands/movie/OSC/MIDI/GLSL/text/ABデッキ/beat/**logic_comp+command_buttons=MVVM**)。罠はコードに封じ込め済み — 手書きの前にまず見る | — |
+| `recipes.py` | **検証済みパターン**(instancing/feedback/orbit_cam/render/COMP出力/audio_bands/movie/OSC/MIDI/GLSL/text/ABデッキ/beat/**logic_comp+command_buttons=MVVM**)。罠はコードに封じ込め済み。**土台の層に使う道具**(該当レシピがあるか見る)— 個性の層は自由形 spec が基本 | — |
 | `compose.compose()` | モジュールを親COMPにネスト+wires配線+exports公開 | — |
 | `toeloom harvest` | TDビルド更新時のカタログ再収穫+差分レポート(build が不一致を検知したら) | 起動 |
 | `toeloom livesync out.toe` / `mcp.exec_python()` | **唯一の TD-open コマンド**: 開いている TD を保存→動かしたつまみを回収(下記「ライブ微調整」) | **開いている TD** |
@@ -88,7 +88,7 @@ CLI = `/Users/tozangenki/Documents/dev/toeloom/.venv/bin/toeloom`、
 ## ループ(毎回これを回す)
 
 1. **意図を構造に翻訳** — 役割ごとの COMP、データフロー、公開メソッド、つまみを列挙。
-2. **spec を書く** — recipes でモジュールを組み、`compose()` でネスト+配線。ロジックは Extension クラス(子 `DAT:text`)に寄せる。`tile` は書かない(自動配置)。
+2. **spec を書く** — モジュールの中身は**自由形 spec が基本**(654型どれでも生で書ける)。土台の層(制御/出力/合成/分析)は recipes で正しさを買い、状態持ちの全体は `mvvm_compose()` で合成。ロジックは Extension クラス(子 `DAT:text`)に寄せる。`tile` は書かない(自動配置)。
 3. **未知の param名/op名は推測せず `toeloom params`** で照合。カタログで分からない**挙動**だけ `toeloom probe`。
 4. **`toeloom lint` → `toeloom build`**。lint エラーは spec の直し方をそのまま教える。
 5. **verify snippet** で公開メソッドを実際に呼び、状態とエラーを確認(`toeloom verify`)。
@@ -135,12 +135,17 @@ CLI = `/Users/tozangenki/Documents/dev/toeloom/.venv/bin/toeloom`、
 - **ネットワークの説明は `R.annotate(node, title, body, tile=(x,y,w,h), color=(r,g,b))`**(コメントボックス=Annotate COMP を graft。合成不可の~70ファイル内部を同梱テンプレートから移植。改行は word wrap 任せ)。ノード下の `"comment"` フィールドもあるが**ボックスと併用すると散らかる — 既定は annotate のみ**(`role` は spec 内ドキュメントでネットワークには出ない)。`"color": [r,g,b]` でノード色。日本語OK(UTF-8 BOM 規約は封じ込め済み)。
 - **promote されたメソッド**(大文字始まり)は `op('Mgr').Do()` で外から呼べる。クラス内の跨ぎ参照は `ownerComp.op('../Sibling')`。
 
-大規模(~20 op超)の流れ:
+**1ネットワーク ~10-20 op を超えたら機能ごとに COMP モジュールへ分解**(閾値は構造の
+ベストプラクティスであって「レシピを使え」ではない)。モジュールの中身は自由形と
+レシピの混在が普通:
 
 ```python
 from toeloom import recipes as R
-from toeloom.compose import compose
+from toeloom.compose import compose          # 状態持ちなら R.mvvm_compose
 from toeloom.weave import build_and_verify
+audio = R.audio_bands("audio")                        # 土台の層: レシピで正しさを買う
+scene = {"node": "scene", "type": "COMP:base",        # 個性の層: 自由形 spec
+         "children": [R.local_ctrl(), {"node": "wave", "type": "TOP:glsl", ...}, ...]}
 spec = compose("show", [control, audio, beat, scene, fx],
                wires=[{"to": "scene", "in": "instIn", "from": "audio/bLow"},
                       {"to": "beat", "in": "specIn", "from": "audio/specOut"}],
@@ -148,7 +153,8 @@ spec = compose("show", [control, audio, beat, scene, fx],
 res = build_and_verify(spec, "show.toe", verify_snippet)   # lint error なら build せず blocked
 ```
 
-実例: `toeloom/tests/test_integration.py` の `build_show_spec()`(全レシピ使用・実機検証済み)。
+実例: `toeloom/tests/test_integration.py` の `build_show_spec()`、`examples/statecross/`
+(signals/screen モジュールはほぼ自由形 — レシピは骨格と土台だけ)。
 **設計原則**: 信号はモジュール内に閉じ、跨ぐのは wires / ローカルpull(`local_ctrl`)/ 式参照を**数本だけ**。`op('../other')` を散らさない — まず同じ階層に引いてからローカル参照(lint が境界跨ぎ配線を error にする)。
 
 ## ハマりどころチェックリスト(生きている罠のみ — コード化済みの罠は recipes の docstring が一次ソース)
