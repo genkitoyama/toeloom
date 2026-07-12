@@ -51,8 +51,6 @@ def build_spec():
     logic = R.logic_comp("logic", "ShowExt", EXT_CODE,
                          external="src/show_ext.py",
                          state_rows=[["index", "0"]])
-    logic["comment"] = ("Model: 状態機械本体。promotedメソッド=ユースケース、"
-                        "状態は state/cues テーブル。コードは src/show_ext.py(編集はそちら)")
     logic["children"].append(
         {"node": "cues", "type": "DAT:table",
          "table_spec": {"rows": [["name", "video"],
@@ -61,7 +59,6 @@ def build_spec():
          "role": "config: state -> video index (add rows to add states)"})
 
     commands = R.command_buttons("commands", ["Next"], target="../logic")
-    commands["comment"] = "Command: Next ボタン → logic.Next()(入力→Model の唯一の経路)"
 
     control = R.control_panel("control", [
         {"name": "Auto", "type": "Toggle", "default": True,
@@ -71,7 +68,6 @@ def build_spec():
         {"name": "Fadetime", "type": "Float", "default": 1.0, "min": 0.05, "max": 10,
          "label": "Fade Time (s)"},
     ])
-    control["comment"] = "ViewModel: 操作つまみ(Auto=自動遷移 / Holdtime=保持秒 / Fadetime=フェード秒)"
 
     weight_chans = {"const0name": "state",
                     "const0value": {"expr": "op('../logic').State", "default": 0}}
@@ -80,7 +76,7 @@ def build_spec():
         weight_chans["const%dvalue" % (i + 1)] = {
             "expr": "op('../logic').W(%d)" % i, "default": 1 if i == 0 else 0}
     signals = {"node": "signals", "type": "COMP:base",
-               "comment": "ViewModel: Model の状態をバインド可能な CHOP チャンネルに(state, w0..w4=各動画の重み)",
+               "color": list(R.MVVM_COLORS["viewmodel"]),
                "role": "ViewModel: model state as bindable channels",
                "children": [
                    {"node": "val", "type": "CHOP:constant", "params": weight_chans,
@@ -98,7 +94,7 @@ def build_spec():
                                                   "default": 1 if i == 0 else 0}},
                        "role": "video %d x its mix weight" % i})
     screen = {"node": "screen", "type": "COMP:base",
-              "comment": "View: 動画5本×重み→加算合成→HUD。signals にバインドするだけ(logic を参照しない)",
+              "color": list(R.MVVM_COLORS["view"]),
               "role": "View: binds to the ViewModel only",
               "children": [
                   {"node": "vm", "type": "CHOP:in",
@@ -131,41 +127,37 @@ def build_spec():
 
 
 def _annotate_modules(spec):
-    """Network comment boxes (Annotate COMP) documenting the MVVM layout:
-    one colored box enclosing each module COMP + an overview header. Placed
-    AFTER auto-layout so each box wraps its module's final position."""
-    from toeloom import layout
-    layout.assign(spec)
+    """Network comment boxes (Annotate COMP) documenting the MVVM layout.
+
+    The six top-level nodes are hand-tiled in ONE ROW in MVVM flow order
+    (Command -> Model -> ViewModel -> View -> out), 350px apart, so each
+    module gets a tall region box with the TEXT AT THE TOP and the node in
+    the bottom area — nothing overlaps. Box and node share the role color
+    (R.MVVM_COLORS)."""
     show = spec["add"][0]
     by = {c["node"]: c for c in show["children"]}
 
-    notes = [
-        ("logic", "Model", "状態機械の本体。promotedメソッド=ユースケース。\n"
-         "コードは src/show_ext.py(編集はそちら)、状態→動画の対応は cues テーブル。",
-         (0.25, 0.42, 0.72)),
-        ("commands", "Command", "Next ボタン → logic.Next()。\n"
-         "入力から Model への唯一の経路。", (0.72, 0.35, 0.3)),
-        ("control", "ViewModel: つまみ", "Auto=自動遷移 / Holdtime=保持秒 /\n"
-         "Fadetime=フェード秒", (0.32, 0.6, 0.38)),
-        ("signals", "ViewModel: 信号", "Model の状態を CHOP チャンネル化\n"
-         "(state, w0..w4=各動画の重み)", (0.32, 0.6, 0.38)),
-        ("screen", "View", "動画5本×重み→加算合成→HUD。\n"
-         "signals にバインドするだけ(logic を参照しない)", (0.8, 0.52, 0.24)),
+    ORDER = [
+        # name       x     title                  body                                    role color
+        ("commands", 0,    "Command",             "Next ボタン → logic.Next()。入力から Model への唯一の経路。", "command"),
+        ("logic",    350,  "Model",               "状態機械の本体。promotedメソッド=ユースケース。コードは src/show_ext.py(編集はそちら)、状態→動画の対応は cues テーブル。", "model"),
+        ("control",  700,  "ViewModel: つまみ",    "Auto=自動遷移 / Holdtime=保持秒 / Fadetime=フェード秒", "viewmodel"),
+        ("signals",  1050, "ViewModel: 信号",      "Model の状態を CHOP チャンネル化(state, w0..w4=各動画の重み)", "viewmodel"),
+        ("screen",   1400, "View",                "動画5本×重み→加算合成→HUD。signals にバインドするだけ(logic を参照しない)", "view"),
     ]
-    xs, ys = [], []
-    for name, title, body, color in notes:
-        x, y = by[name]["tile"][:2]
-        xs.append(x); ys.append(y)
+    for name, x, title, body, role in ORDER:
+        by[name]["tile"] = [x, 0]
         show["children"].append(R.annotate(
             "note_" + name, title, body,
-            tile=(x - 30, y - 60, 190, 235), color=color))
+            tile=(x - 35, -30, 220, 310), color=R.MVVM_COLORS[role]))
+    by["out1"]["tile"] = [1750, 0]              # compose's default would sit inside a box
 
     show["children"].append(R.annotate(
         "note_overview", "statecross — MVVM 状態機械",
-        "5状態(=5動画)がループ。Next ボタン or Holdtime 秒経過で遷移し、\n"
-        "Fadetime 秒のクロスフェード(重み付きミキサー: 割り込みでもカット無し)。\n"
-        "流れ: commands → logic(Model) → signals(VM) → screen(View) → out1",
-        tile=(min(xs) - 30, max(ys) + 200, 980, 150), color=(0.45, 0.45, 0.5)))
+        "5状態(=5動画)がループ。Next ボタン or Holdtime 秒経過で遷移し、"
+        "Fadetime 秒のクロスフェード(重み付きミキサー: 割り込みでもカット無し)。"
+        "流れ: Command → Model → ViewModel → View → out1。色=役割(青=Model/赤=Command/緑=ViewModel/橙=View)",
+        tile=(-35, 330, 1620, 130), color=(0.45, 0.45, 0.5)))
 
 
 if __name__ == "__main__":
@@ -178,5 +170,8 @@ if __name__ == "__main__":
                       "verify": res["verify"]}, ensure_ascii=False, indent=1))
     ok = (res["verify"].get("node_errors") == [] and
           res["verify"].get("loop_back_to_0") == 0 and
-          res["verify"].get("weights_continuous_at_interrupt") is True)
+          res["verify"].get("weights_continuous_at_interrupt") is True and
+          res["verify"].get("colors_ok") is True and
+          res["verify"].get("op_comments_removed") is True and
+          res["verify"].get("all_annotates_ok") is True)
     sys.exit(0 if ok else 1)

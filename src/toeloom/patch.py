@@ -125,10 +125,10 @@ def _comment_line(text):
 
 
 def _node_comment(add):
-    """Explicit `comment`, falling back to the spec's `role` annotation —
-    role text documents what the node is for, which is exactly what a network
-    comment should say (DESIGN principle: self-explanatory networks)."""
-    return add.get("comment") if add.get("comment") is not None else add.get("role")
+    """Explicit `comment` only. (`role` stays a spec-side annotation — an
+    earlier auto-fallback wrote it under every node and just cluttered the
+    network next to Annotate boxes.)"""
+    return add.get("comment")
 
 
 def _apply_comment(lines, text):
@@ -419,6 +419,8 @@ def add_node(root, toc, add, report, warnings, dry):
             _apply_inputs(n_lines, add["inputs"])
         if "flags" in add:
             _apply_flags(n_lines, add["flags"])
+        if add.get("color"):
+            _apply_color(n_lines, add["color"])
         if _node_comment(add) is not None:
             _apply_comment(n_lines, _node_comment(add))
         n_text = "\n".join(n_lines) + "\n"
@@ -456,6 +458,8 @@ def add_node(root, toc, add, report, warnings, dry):
             n_lines.append(_comment_line(_node_comment(add)))
         n_lines += ["tile " + " ".join(_num(t) for t in tile),
                     "flags " + (_flags_line(add["flags"]) if "flags" in add else DEFAULT_FLAGS)]
+        if add.get("color"):
+            n_lines.append("color %s %s %s " % tuple(_num(c) for c in add["color"]))
         n_lines += add.get("extra", [])          # color / comment / view etc. (raw extra lines)
         if add.get("inputs"):
             n_lines += _inputs_block(add["inputs"])
@@ -525,6 +529,9 @@ def patch_node(n_path, edit, node, report, dry):
     if "comment" in edit:
         _apply_comment(lines, edit["comment"])
         report.append(("comment", node, edit["comment"]))
+    if edit.get("color"):
+        _apply_color(lines, edit["color"])
+        report.append(("color", node, edit["color"]))
     if "tile" in edit:
         _apply_tile(lines, edit["tile"][0], edit["tile"][1])
         report.append(("tile", node, "%s %s" % (_num(edit["tile"][0]), _num(edit["tile"][1]))))
@@ -573,7 +580,7 @@ def patch_dir(toedir, spec, dry=False):
         if not n_path.exists():
             warnings.append("edit: node .n not found: %s" % n_path)
             continue
-        if any(k in edit for k in ("tile", "inputs", "flags", "comment")):
+        if any(k in edit for k in ("tile", "inputs", "flags", "comment", "color")):
             patch_node(n_path, edit, node, report, dry)
         if edit.get("params"):
             if parm_path.exists():

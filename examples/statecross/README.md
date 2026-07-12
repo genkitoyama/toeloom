@@ -23,8 +23,10 @@ statecross/
 
 ビルド: `../../.venv/bin/python src/make.py`(lint→build→実機 verify まで一発)
 
-ネットワークには **Annotate コメントボックス**が配置済み: 全体説明のヘッダー+
-各モジュールを囲む色分けボックス(Model=青 / Command=赤 / ViewModel=緑 / View=橙)。
+ネットワークは **MVVM フロー順の1行レイアウト**(Command→Model→ViewModel→View→out1)。
+各モジュールは **Annotate コメントボックス**で囲まれ(上=説明文/下=ノード、重なりなし)、
+**COMP ノード色もボックスと同じ役割色**: Model=青 / Command=赤 / ViewModel=緑 / View=橙。
+全体説明のヘッダーボックスが最上段にある。
 
 ## クロスフェードの設計 — 重み付き N レイヤーミキサー
 

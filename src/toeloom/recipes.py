@@ -50,10 +50,23 @@ def control_panel(node, params, page="Control", tile=None):
     bare = str(node).strip("/").split("/")[-1]
     return _tiled({"node": node, "type": "COMP:base",
                    "cparm_spec": {"page": page, "params": params},
+                   "color": list(MVVM_COLORS["viewmodel"]),
                    "role": "control panel (cparm home)",
                    "children": [{"node": "cpout", "type": "CHOP:par", "tile": [0, 0],
                                  "params": {"ops": "../" + bare, "custom": 1, "builtin": 0},
                                  "role": "mirror own cparms as channels (inspection)"}]}, tile)
+
+
+# ---------------------------------------------------------------- MVVM color rule
+# One palette for both the COMP node color and its Annotate region box, so a
+# network reads by role at a glance. Applied by default by the MVVM recipes;
+# View modules (free-form dicts) set "color": MVVM_COLORS["view"] themselves.
+MVVM_COLORS = {
+    "model": (0.25, 0.42, 0.72),        # blue
+    "command": (0.72, 0.35, 0.30),      # red
+    "viewmodel": (0.32, 0.60, 0.38),    # green
+    "view": (0.80, 0.52, 0.24),         # orange
+}
 
 
 # ---------------------------------------------------------------- network annotation
@@ -120,6 +133,7 @@ def logic_comp(node, class_name, code, external=None, state_rows=None, tile=None
                    "extensions": [{"object": "op('./%s').module.%s(me)" % (class_name, class_name),
                                    "promote": True}],
                    "children": kids,
+                   "color": list(MVVM_COLORS["model"]),
                    "role": "model: domain logic (promoted methods = use cases)"}, tile)
 
 
@@ -157,6 +171,7 @@ def command_buttons(node, buttons, target="../logic", page="Commands", tile=None
         "node": node, "type": "COMP:base",
         "cparm_spec": {"page": page,
                        "params": [{"name": b, "type": "Pulse"} for b in buttons]},
+        "color": list(MVVM_COLORS["command"]),
         "role": "commands: Pulse buttons -> Model methods (the only input->Model path)",
         "children": [
             {"node": "btns", "type": "CHOP:par",

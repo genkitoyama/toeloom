@@ -36,7 +36,8 @@ _NODE_KEYS = {"node", "type", "template", "tile", "params", "inputs", "flags",
               "graft", "color",            # graft = transplant an authored subtree
               "comment", "role", "note"}   # comment -> network editor; role/note = docs
                                            # (role doubles as the comment fallback)
-_EDIT_KEYS = {"node", "tile", "params", "inputs", "flags", "comment", "role", "note"}
+_EDIT_KEYS = {"node", "tile", "params", "inputs", "flags", "comment", "color",
+              "role", "note"}
 _SPEC_KEYS = {"add", "edits", "version", "meta"}
 
 

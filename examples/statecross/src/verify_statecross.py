@@ -50,10 +50,17 @@ def run(OUT):
         m = op(base + '/screen/mv%d' % i)
         res['mv%d_file_ok' % i] = bool(m.par.file.eval()) and not m.errors(recurse=False)
 
-    # every module COMP carries a visible network comment
-    res['comments'] = {name: op(base + '/' + name).comment
-                       for name in ('logic', 'commands', 'control', 'signals', 'screen')}
-    res['all_comps_commented'] = all(res['comments'].values())
+    # MVVM role colors on the module COMPs (rule: blue=Model / red=Command /
+    # green=ViewModel / orange=View); op comments were retired in favor of
+    # the Annotate boxes
+    expect = {'logic': (0.25, 0.42, 0.72), 'commands': (0.72, 0.35, 0.3),
+              'control': (0.32, 0.6, 0.38), 'signals': (0.32, 0.6, 0.38),
+              'screen': (0.8, 0.52, 0.24)}
+    res['colors_ok'] = all(
+        all(abs(op(base + '/' + n).color[i] - c[i]) < 0.005 for i in range(3))
+        for n, c in expect.items())
+    res['op_comments_removed'] = not any(
+        op(base + '/' + n).comment for n in expect)
 
     # network comment boxes (grafted Annotate COMPs): title text readable,
     # internal panel subtree alive

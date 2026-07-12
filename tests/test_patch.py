@@ -277,16 +277,18 @@ class TestComments(unittest.TestCase):
         self.assertEqual(lines[0], "COMP:base")
         self.assertEqual(lines[1], 'comment "Model: state machine"')
 
-    def test_role_falls_back_to_comment(self):
+    def test_role_alone_writes_no_comment(self):
+        # role is a spec-side annotation only — an earlier auto-fallback wrote
+        # it under every node and cluttered the network next to Annotate boxes
         text = self._n_text({"node": "project1/m", "type": "COMP:base",
-                             "role": "control panel (cparm home)"})
-        self.assertIn('comment "control panel (cparm home)"', text)
+                             "role": "spec-side docs only"})
+        self.assertNotIn("comment", text)
 
-    def test_explicit_comment_beats_role(self):
+    def test_comment_written_alongside_role(self):
         text = self._n_text({"node": "project1/m", "type": "COMP:base",
-                             "role": "ignored", "comment": "wins"})
+                             "role": "docs", "comment": "wins"})
         self.assertIn('comment "wins"', text)
-        self.assertNotIn("ignored", text)
+        self.assertNotIn("docs", text)
 
     def test_escaping_and_newline_collapse(self):
         text = self._n_text({"node": "project1/m", "type": "COMP:base",
@@ -406,3 +408,39 @@ class TestGraft(unittest.TestCase):
         self.assertEqual(a["params"]["Titletext"], "Model")
         self.assertEqual(a["tile"], [0, 0, 500, 250])
         self.assertEqual(a["color"], [0.2, 0.3, 0.4])
+
+
+class TestNodeColor(unittest.TestCase):
+    """`color r g b ` in .n = the node's network-editor tint (MVVM role
+    colors ride on this; an Annotate's Backcolor binds to it via me.color)."""
+
+    def _n_text(self, node):
+        work = tempfile.mkdtemp(prefix="toeloom_patch_")
+        self.addCleanup(shutil.rmtree, work)
+        root = _mini_scaffold(work)
+        P.patch_dir(root, {"add": [node]})
+        with open(os.path.join(root, "project1/%s.n" % node["node"].split("/")[-1])) as fh:
+            return fh.read()
+
+    def test_synthesized_node_color(self):
+        text = self._n_text({"node": "project1/m", "type": "COMP:base",
+                             "color": [0.25, 0.42, 0.72]})
+        self.assertIn("color 0.25 0.42 0.72 ", text)
+
+    def test_edit_sets_color(self):
+        work = tempfile.mkdtemp(prefix="toeloom_patch_")
+        self.addCleanup(shutil.rmtree, work)
+        root = _mini_scaffold(work)
+        P.patch_dir(root, {"add": [{"node": "project1/m", "type": "COMP:base"}]})
+        P.patch_dir(root, {"edits": [{"node": "project1/m", "color": [0.8, 0.52, 0.24]}]})
+        with open(os.path.join(root, "project1/m.n")) as fh:
+            self.assertIn("color 0.8 0.52 0.24 ", fh.read())
+
+    def test_mvvm_recipes_carry_role_colors(self):
+        from toeloom import recipes as R
+        self.assertEqual(R.logic_comp("l", "E", "class E:\n\tpass\n")["color"],
+                         list(R.MVVM_COLORS["model"]))
+        self.assertEqual(R.command_buttons("c", ["Go"])["color"],
+                         list(R.MVVM_COLORS["command"]))
+        self.assertEqual(R.control_panel("p", [])["color"],
+                         list(R.MVVM_COLORS["viewmodel"]))
