@@ -199,3 +199,160 @@ def build_and_verify(spec, out_toe, verify=None, **kw):
     rep = build_toe(spec, out_toe, **kw)
     res = verify_toe(out_toe, verify or VERIFY_SNIPPET)
     return {"build": rep, "verify": res}
+
+
+# ---------------------------------------------------------------- .tox
+
+# a bare COMP:base named 'root', saved once by TD — the seed every .tox
+# grows from (TD ships no .tox scaffold the way it ships NewProject.toe)
+SCAFFOLD_TOX = Path(__file__).resolve().parent / "data" / "scaffold.tox"
+
+
+def _retarget_tox_root(dirpath, toc_path, new_name, new_type=None):
+    """Rename the scaffold's root.n/.parm sidecars to <new_name>.* and rewrite
+    the .toc entries; with new_type, also rewrite the root's type line."""
+    dirpath = Path(dirpath)
+    for suf in (".n", ".parm"):
+        src = dirpath / ("root" + suf)
+        if src.exists() and new_name != "root":
+            src.rename(dirpath / (new_name + suf))
+    if new_type:
+        npath = dirpath / (new_name + ".n")
+        lines = npath.read_text(encoding="utf-8").split("\n")
+        lines[0] = new_type
+        npath.write_text("\n".join(lines), encoding="utf-8")
+    toc = toc_path.read_text(encoding="utf-8").split("\n")
+    toc = [(new_name + ln[len("root"):]) if ln in ("root.n", "root.parm")
+           else ln for ln in toc]
+    toc_path.write_text("\n".join(toc), encoding="utf-8")
+
+
+def build_tox(spec, out_tox, clean=True, auto_layout=True, force=False,
+              allow_build_mismatch=False, builddir=None):
+    """Weave the spec's SINGLE top node (compose's parent COMP) into a
+    standalone `.tox` component — drop it into any existing project.
+
+    The same spec used for build_toe works verbatim: the top node's name
+    ('fxbox' of 'project1/fxbox') becomes the root COMP. type / params /
+    flags / cparm_spec apply to the root; children weave as usual.
+    comp_inputs on the root is meaningless (a lone component has no
+    siblings) and is dropped with a warning. Same gates and builddir
+    isolation as build_toe. Verify with verify_tox."""
+    issues = _lint_gate(spec, force)
+    warnings = ["lint: " + spec_mod.format_issues([i]).split("\n")[0]
+                for i in issues if i["level"] == "warn"]
+
+    # structural gates first (they need no TD install)
+    spec = spec_mod.normalize(copy.deepcopy(spec))
+    tops = spec.get("add", [])
+    if len(tops) != 1:
+        raise WeaveError("build_tox: the spec must have exactly ONE top node "
+                         "(the root COMP — compose's parent); got %d" % len(tops))
+    top = tops[0]
+    if not str(top.get("type", "COMP:base")).startswith("COMP:"):
+        raise WeaveError("build_tox: the root must be a COMP:* (got %r)"
+                         % top.get("type"))
+    name = top["node"].strip("/").split("/")[-1]
+
+    try:
+        td.require_tools(need_scaffold=False)
+    except RuntimeError as e:
+        raise WeaveError(str(e))
+    if not SCAFFOLD_TOX.exists():
+        raise WeaveError("bundled component scaffold missing: %s" % SCAFFOLD_TOX)
+    warnings += _build_gate(allow_build_mismatch or force)
+
+    if auto_layout:
+        layout.assign(spec)
+        warnings += ["layout: " + w for w in layout.check_overlaps(spec)]
+
+    out_tox = Path(out_tox)
+    builddir = Path(builddir) if builddir else out_tox.parent / "build"
+    builddir.mkdir(parents=True, exist_ok=True)
+    work_tox = builddir / out_tox.name
+
+    authored = {"cparms": [], "tables": []}
+    if sidecar.needs_td(spec):
+        if td.td_running():
+            raise WeaveError(
+                "TouchDesigner is running; cparm/table authoring would spawn a "
+                "second instance. Close it (or pre-author the sidecar and use "
+                "`cparm`/`files`), then retry.")
+        authored = sidecar.author_all(spec, builddir)
+
+    if clean:
+        shutil.rmtree(str(work_tox) + ".dir", ignore_errors=True)
+        Path(str(work_tox) + ".toc").unlink(missing_ok=True)
+        for bkp in builddir.glob(work_tox.name + ".bkp*"):
+            bkp.unlink()
+
+    shutil.copy(SCAFFOLD_TOX, work_tox)
+    tox_dir = td.expand(work_tox)
+    toc_path = Path(str(work_tox) + ".toc")
+    _retarget_tox_root(tox_dir, toc_path, name, new_type=top.get("type"))
+
+    # the root is an EXISTING node now -> params/flags go through `edits`;
+    # children weave as regular adds under <name>/
+    derived = {"version": 1, "add": [], "edits": []}
+    root_edit = {"node": name}
+    for key in ("params", "flags"):
+        if top.get(key):
+            root_edit[key] = top[key]
+    if len(root_edit) > 1:
+        derived["edits"].append(root_edit)
+    if top.get("comp_inputs"):
+        warnings.append("tox: comp_inputs on the root is dropped "
+                        "(a standalone component has no siblings)")
+    for ch in top.get("children", []) or []:
+        c = copy.deepcopy(ch)
+        c["node"] = name + "/" + ch["node"].strip("/")
+        derived["add"].append(c)
+    report, patch_warnings = patch.patch_dir(str(tox_dir), derived)
+    warnings += list(patch_warnings)
+
+    # graft the root's TD-authored .cparm (children first: the root's sidecar
+    # group must close after theirs in the .toc)
+    if top.get("cparm"):
+        (tox_dir / (name + ".cparm")).write_bytes(Path(top["cparm"]).read_bytes())
+        toc = [ln for ln in toc_path.read_text(encoding="utf-8").split("\n") if ln]
+        toc.append(name + ".cparm")
+        toc_path.write_text("\n".join(toc) + "\n", encoding="utf-8")
+
+    td.collapse(work_tox)
+    survival = _survival_gate(work_tox, report)
+
+    if work_tox.resolve() != out_tox.resolve():
+        out_tox.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(work_tox, out_tox)
+        for ext in _externals(spec):
+            src = builddir / ext
+            if src.exists():
+                dst = out_tox.parent / ext
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(src, dst)
+
+    return {"tox": str(out_tox), "exists": out_tox.exists(),
+            "size": out_tox.stat().st_size if out_tox.exists() else 0,
+            "builddir": str(builddir), "root": name,
+            "nodes": sum(1 for k, _, _ in report if k in ("add-node", "clone-node")),
+            "survival": survival,
+            "cparms_authored": authored["cparms"],
+            "tables_authored": authored["tables"],
+            "warnings": warnings, "report": report}
+
+
+def verify_tox(out_tox, snippet, timeout=90):
+    """loadTox `out_tox` into headless TD's /project1, then run the snippet's
+    run(OUT). The loaded COMP is /project1/<root name>. Skips (with a note)
+    when the user's TD is already running."""
+    if td.td_running():
+        return {"skipped": "TouchDesigner is running; not launching a second "
+                           "instance to verify"}
+    if "def run(" not in snippet:
+        return {"error": "verify snippet must define run(OUT)"}
+    combined = ("_TOXPATH = %r\n" % str(Path(out_tox).resolve())) + snippet + (
+        "\n\n_user_run = run\n"
+        "def run(OUT):\n"
+        "    op('/project1').loadTox(_TOXPATH)\n"
+        "    _user_run(OUT)\n")
+    return td.run_in_td(combined, frames=0, timeout=timeout)

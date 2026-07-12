@@ -2,6 +2,7 @@
 
     toeloom lint    spec.json                 TD-free validation (fail-closed)
     toeloom build   spec.json out.toe         lint -> weave -> survival gate
+    toeloom build   spec.json out.tox         same, as a standalone component
     toeloom verify  out.toe snippet.py        run snippet in headless TD
     toeloom snap    out.toe /path/to/top ...  frames -> PNGs (+pixel stats)
     toeloom png     out.png ...               pixel stats of existing PNGs
@@ -35,8 +36,18 @@ def cmd_lint(args):
 
 def cmd_build(args):
     from . import spec as spec_mod
-    from .weave import WeaveError, build_toe, verify_toe
+    from .weave import (WeaveError, build_toe, build_tox, verify_toe,
+                        verify_tox)
     spec = _load_spec(args.spec)
+    is_tox = args.out.endswith(".tox")   # extension switches to component output
+    if is_tox and args.mcp:
+        print("BLOCKED: --mcp targets a full project (.toe) — the mcp COMP is "
+              "attached NEXT TO the root, which a single-root .tox cannot hold")
+        return 1
+    if is_tox and args.scaffold:
+        print("BLOCKED: --scaffold applies to .toe builds; a .tox weaves from "
+              "the bundled component scaffold")
+        return 1
     if args.mcp:                # bundle touchdesigner-mcp for live tweaking
         from . import mcp as mcp_mod
         try:
@@ -45,21 +56,33 @@ def cmd_build(args):
             print("BLOCKED: %s" % e)
             return 1
     try:
-        rep = build_toe(spec, args.out, scaffold=args.scaffold,
-                        auto_layout=not args.no_layout, force=args.force,
-                        allow_build_mismatch=args.allow_build_mismatch,
-                        builddir=args.builddir)
+        if is_tox:
+            rep = build_tox(spec, args.out,
+                            auto_layout=not args.no_layout, force=args.force,
+                            allow_build_mismatch=args.allow_build_mismatch,
+                            builddir=args.builddir)
+        else:
+            rep = build_toe(spec, args.out, scaffold=args.scaffold,
+                            auto_layout=not args.no_layout, force=args.force,
+                            allow_build_mismatch=args.allow_build_mismatch,
+                            builddir=args.builddir)
     except (WeaveError, RuntimeError) as e:
         print("BLOCKED: %s" % e)
         return 1
-    print("built %s  nodes=%d  survival=%d/%d  cparms=%s  tables=%s  size=%d"
-          % (rep["toe"], rep["nodes"], rep["survival"]["found"],
-             rep["survival"]["expected"], rep["cparms_authored"],
-             rep["tables_authored"], rep["size"]))
+    if is_tox:
+        print("built %s  root=%s  nodes=%d  survival=%d/%d  cparms=%s  size=%d"
+              % (rep["tox"], rep["root"], rep["nodes"], rep["survival"]["found"],
+                 rep["survival"]["expected"], rep["cparms_authored"], rep["size"]))
+    else:
+        print("built %s  nodes=%d  survival=%d/%d  cparms=%s  tables=%s  size=%d"
+              % (rep["toe"], rep["nodes"], rep["survival"]["found"],
+                 rep["survival"]["expected"], rep["cparms_authored"],
+                 rep["tables_authored"], rep["size"]))
     for w in rep["warnings"]:
         print("  WARN:", w)
     if args.verify:
-        res = verify_toe(args.out, Path(args.verify).read_text(encoding="utf-8"))
+        verify_fn = verify_tox if is_tox else verify_toe
+        res = verify_fn(args.out, Path(args.verify).read_text(encoding="utf-8"))
         print("verify:", json.dumps(res, indent=1, ensure_ascii=False))
         errs = res.get("node_errors")
         return 1 if (errs or "error" in res) else 0
@@ -67,10 +90,11 @@ def cmd_build(args):
 
 
 def cmd_verify(args):
-    from .weave import VERIFY_SNIPPET, verify_toe
+    from .weave import VERIFY_SNIPPET, verify_toe, verify_tox
     snippet = (Path(args.snippet).read_text(encoding="utf-8") if args.snippet
                else VERIFY_SNIPPET)
-    res = verify_toe(args.toe, snippet, timeout=args.timeout)
+    verify_fn = verify_tox if args.toe.endswith(".tox") else verify_toe
+    res = verify_fn(args.toe, snippet, timeout=args.timeout)
     print(json.dumps(res, indent=1, ensure_ascii=False))
     # "raw" = the snippet crashed (traceback) or wrote non-JSON — not a pass
     bad = res.get("node_errors") or "error" in res or "raw" in res
@@ -257,7 +281,9 @@ def main(argv=None):
 
     p = sub.add_parser("build", help="spec -> .toe (lint, weave, survival gate)")
     p.add_argument("spec")
-    p.add_argument("out")
+    p.add_argument("out",
+                   help="out.toe — or out.tox to weave the spec's single top "
+                        "COMP into a standalone component")
     p.add_argument("--verify", metavar="SNIPPET_PY",
                    help="after building, run this run(OUT) snippet in headless TD")
     p.add_argument("--scaffold", help="base .toe to expand (default: TD's NewProject)")
@@ -276,7 +302,7 @@ def main(argv=None):
     p.set_defaults(fn=cmd_build)
 
     p = sub.add_parser("verify", help="run a verify snippet against a .toe in headless TD")
-    p.add_argument("toe")
+    p.add_argument("toe", help=".toe — or .tox (loadTox into /project1 first)")
     p.add_argument("snippet", nargs="?",
                    help="run(OUT) snippet (default: generic node-error sweep)")
     p.add_argument("--timeout", type=int, default=90)
