@@ -49,7 +49,8 @@ SAMPLE = "app.installFolder + '/Contents/Resources/tfs/Samples/Map/Nature/Movie.
 def build_spec():
     logic = R.logic_comp("logic", "ShowExt", EXT_CODE,
                          external="src/show_ext.py",
-                         state_rows=[["index", "0"]])
+                         state_rows=[["index", "0"]],
+                         heartbeat_every=30)
     logic["note"] = ("状態機械の本体。promotedメソッド=ユースケース。コードは "
                      "src/show_ext.py(編集はそちら)、状態→動画の対応は cues テーブル。")
     logic["children"].append(
@@ -152,5 +153,6 @@ if __name__ == "__main__":
           res["verify"].get("all_annotates_ok") is True and
           res["verify"].get("weight_out_of_range_is_zero") is True and
           res["verify"].get("reinit_swaps_instance") is True and
-          res["verify"].get("zombie_tick_dies") is True)
+          res["verify"].get("ext_never_self_schedules") is True and
+          res["verify"].get("heartbeat_wired") is True)
     sys.exit(0 if ok else 1)

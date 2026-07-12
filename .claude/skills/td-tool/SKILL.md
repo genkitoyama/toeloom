@@ -71,10 +71,19 @@ CLI = `/Users/tozangenki/Documents/dev/toeloom/.venv/bin/toeloom`、
 | **Command** | 入力→Model の**唯一の**逆方向経路: ボタン/OSC/MIDI → chopexec → `op('../logic').Method()` | `command_buttons()` |
 
 - **組み立ては `R.mvvm_compose(name, model=, commands=, viewmodels=[], views=[], wires=, exports=, overview=(題,説明))` — house rules が全部コードで自動適用される**: 1行フロー配置(Command→Model→VM→View→out)・役割色(`R.MVVM_COLORS`: Model=青/Command=赤/ViewModel=緑/View=橙、ノード色と囲みボックス同色)・モジュールごとの Annotate 囲みボックス(上=説明文/下=ノード、重なりなし)・全体ヘッダー。各モジュール dict に `note`(ボックス本文・日本語可)と任意 `title` を付けるだけ。手動で並べない。
-- **Extension のコードは `R.extension_skeleton(class_name)` の骨格から始める**(世代ガード付きハートビート・transient 属性の注意・total API の注意が焼き込み済み — checklist 16 の罠を最初から回避)。
+- **Extension のコードは `R.extension_skeleton(class_name)` の骨格から始め、周期処理は `logic_comp(heartbeat_every=N)`**(op 駆動 Tick — コード原則1。onFrameStart は non-realtime snap でも発火することを実測済み=自動進行を snap で検証できる)。
 - **Extension の命名規約**: promoted API は完全な英単語(`Weight`/`GotoState`/`StateName` — `W`/`Goto` のような省略・頭文字にしない)。private ヘルパと属性も説明的に(`_state_table()`/`_fade_progress()`/`_fade_from_weights` — `_t()`/`_k()`/`_from` のような1〜2文字・曖昧名は禁止)。例外は TD 慣用の `Tick`(ハートビート)と Command ボタン名に一致させるメソッド(`Next` 等 — cparm 命名規則に縛られる)。読み手は補完なしの TD テキストエディタでコードを読む前提で。
 - ロジックが数百行に育ったら Model の中で Clean Architecture の依存規則を適用: 純粋 Python を `external` .py に出し(**TD 非依存=単体テスト可能**)、TD API に触る面を Extension に薄く残す。
 - 実例: `toeloom/tests/test_integration.py` の `build_mvvm_spec()`(最小形)と `toeloom/examples/statecross/`(状態機械+動画クロスフェード — absTime 計算の Cross プロパティで**フェードを snap で機械検証できる**実戦形)。
+
+## コード原則 — ガードより配置(生成コードの4ルール)
+
+場当たりのガードを増やさない。ガードの大半は「責務の置き場所」のルールで構造的に消す:
+
+1. **状態は op に、計算は Python に、時間も op に。** 永続状態は Table/param。Python はその状態の上の関数。スケジューリング/イベントは op — **Extension は run() で自己スケジュールしない**(再init で旧チェーンが増殖し、同じテーブルを N 倍速で叩く — 実測)。周期処理は素の `Tick()` メソッド+`R.heartbeat()`(または `logic_comp(heartbeat_every=N)`)で op 側から呼ぶ: 呼び先が常に現行インスタンスなので世代ガード自体が不要。インスタンス属性は「消えても無害なキャッシュ」だけ(再init で消える)。
+2. **境界を越える関数は total、内部は fail-fast。** 毎cook で引かれる経路(式・property)は範囲外→0.0 等の既定値で受け流す(例外は全 consumer の node error になる — cues 行削除で実際に踏んだ)。イベント起点のコマンド(`GotoState` 等)は入力を丸めるがプログラマエラーは落ちてよい(見える失敗が健全・verify が捕まえる)。private ヘルパは素直に例外を出す。
+3. **依存は一方向**(MVVM 節の再確認): View→VM→Model。ガードが生えやすいのは依存が双方向になった場所。
+4. **ガードを書きたくなったら、それは toeloom の仕事。** 動いたら recipes/lint/skeleton に昇格し、コードとチェックリストから消す(チェックリストは縮むのが健全)。
 
 ## ループ(毎回これを回す)
 
@@ -158,8 +167,7 @@ res = build_and_verify(spec, "show.toe", verify_snippet)   # lint error なら b
 12. **生成系TOP(入力なし)は `outputresolution='custom'`+`resolutionw/h` 必須**(既定 'useinput' はプロジェクト既定に落ちる)。**非商用ライセンスは 1280x720 上限に黙ってクランプ** — 解像度切替の検証は上限内で。**pixel解像度と aspect は別メタデータ**: custom 解像度の fit には `outputaspect='resolution'` を明示(1x1由来チェーンは aspect 1:1 のまま=layout 系で正方形に潰れる)。
 13. 新規 **Table DAT は空行1つを持つ**ことがある(`numRows`=1, セル "")。`[0,0]` を使うなら必要に応じ seed。**メディアは空 file でロード可**(構造検証はプレースホルダで進める)。
 14. **promote された Extension は callable/property のみ外から見える**(生の self 属性は AttributeError → verify 全体が落ちる)。検証は promote メソッド/property 経由で。**自前 snap スニペットの `runs.kill()` や同一フレーム複数 save はハングする** — 複数時点の撮影は必ず `toeloom snap`。自己再スケジュールする Extension(Tick)は Auto トグルを 0 にして止める(Tick 自体は回してよい)。
-15. **headless verify(frames=0)で CHOP チャンネルを `op[...]` で読む前に、その CHOP を `cook(force=True)`**(onStart 時点は未 cook で None が返る — MVVM e2e で実測)。小さい CHOP なら安全(ハング罠は重い同期 cook の話)。param **式**の `.eval()` は依存を自動 cook するので不要。
-16. **Extension の run() ハートビートは再init で増殖する**(syncfile の .py を保存/Re-Init するたび旧チェーンが旧インスタンスを抱えて生き残り、**同じ state テーブルを共有したまま N 倍速で発火**)。各 Tick 冒頭で `self.ownerComp.ext.<Class> is self` を確認し旧世代は静かに return(runs.kill はしない — item 14)。あわせて**式から呼ばれる promoted API は total に**(範囲外は 0.0 等を返す — 例外は全 consumer の node error になる。cues 行削除で実際に踏む)。両方 `R.extension_skeleton()` に焼き込み済み。
+15. **headless verify(frames=0)で CHOP チャンネルを `op[...]` で読む前に、その CHOP を `cook(force=True)`**(onStart 時点は未 cook で None が返る — MVVM e2e で実測)。小さい CHOP なら安全(ハング罠は重い同期 cook の話)。param **式**の `.eval()` は依存を自動 cook するので不要。なお **frames=0 でも起動〜quit の間に数フレームは cook する**(実測4 — onFrameStart も数回発火する)。時刻/フレーム依存の assert は同一 `run()` 呼び出し内で完結させること。
 
 ## 検証スニペットの型
 

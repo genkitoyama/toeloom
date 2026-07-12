@@ -388,24 +388,21 @@ class TestMvvmCompose(unittest.TestCase):
 
 
 class TestExtensionSkeleton(unittest.TestCase):
-    """extension_skeleton = the canonical Model-code starting point, with the
-    live-edit traps (zombie heartbeats, total promoted APIs) pre-encoded."""
+    """extension_skeleton + heartbeat = code principle 1 as code: time
+    belongs to ops, the extension never run()-reschedules itself."""
 
     def test_parses_and_substitutes_class_name(self):
         import ast
         src = R.extension_skeleton("CueExt")
         ast.parse(src)
         self.assertIn("class CueExt:", src)
-        self.assertIn("self.ownerComp.ext.CueExt is self", src)
 
-    def test_generation_guard_precedes_reschedule(self):
+    def test_never_self_schedules(self):
+        # the old pattern (run("args[0].Tick()", self, ...)) multiplied
+        # heartbeats on every re-init — the skeleton must not contain it
         src = R.extension_skeleton("E")
-        self.assertLess(src.index("_is_current"), src.index("finally"))
-        self.assertIn("TICK_FRAMES = 30", src)
-        self.assertIn("delayFrames=self.TICK_FRAMES", src)
-
-    def test_custom_tick_frames(self):
-        self.assertIn("TICK_FRAMES = 60", R.extension_skeleton("E", tick_frames=60))
+        self.assertNotIn("run(", src)
+        self.assertIn("def Tick(self):", src)
 
     def test_no_tick_variant_is_minimal(self):
         import ast
@@ -413,3 +410,33 @@ class TestExtensionSkeleton(unittest.TestCase):
         ast.parse(src)
         self.assertNotIn("Tick", src)
         self.assertIn("self.ownerComp = o", src)
+
+
+class TestHeartbeat(unittest.TestCase):
+    def test_op_driven_execute_dat(self):
+        hb = R.heartbeat(every=30)
+        self.assertEqual(hb["type"], "DAT:execute")
+        self.assertEqual(hb["params"]["framestart"], 1)   # default OFF (checklist 6)
+        self.assertEqual(hb["params"]["active"], 1)
+        self.assertIn("if int(frame) % 30:", hb["code"])
+        self.assertIn("op('..').Tick()", hb["code"])
+
+    def test_all_callback_stubs_present(self):
+        code = R.heartbeat()["code"]
+        for cb in ("onStart", "onCreate", "onExit", "onFrameEnd", "onPlayStateChange"):
+            self.assertIn(cb, code)               # missing stub = runtime error
+
+    def test_custom_method_and_cadence(self):
+        hb = R.heartbeat(method="Advance", every=60, target="../logic")
+        self.assertIn("if int(frame) % 60:", hb["code"])
+        self.assertIn("op('../logic').Advance()", hb["code"])
+
+    def test_logic_comp_heartbeat_child(self):
+        m = R.logic_comp("logic", "E", "class E:\n\tpass\n", heartbeat_every=30)
+        by = {c["node"]: c for c in m["children"]}
+        self.assertIn("tick", by)
+        self.assertEqual(by["tick"]["type"], "DAT:execute")
+
+    def test_logic_comp_without_heartbeat_unchanged(self):
+        m = R.logic_comp("logic", "E", "class E:\n\tpass\n")
+        self.assertNotIn("tick", {c["node"] for c in m["children"]})

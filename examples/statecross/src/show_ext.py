@@ -9,9 +9,11 @@ class ShowExt:
 
 	NOTE: instance attributes (the fade origin/target) are TRANSIENT — a
 	re-init (saving this file live, Re-Init Extensions) snaps the blend to
-	the current state's video. Durable state lives in the `state` table."""
+	the current state's video. Durable state lives in the `state` table.
+	This class never schedules itself (code principle 1: time belongs to
+	ops) — the sibling `tick` Execute DAT drives Tick(), so a re-init can't
+	multiply heartbeats."""
 
-	TICK_FRAMES = 30                    # heartbeat period (~0.5s at 60fps)
 	MIN_FADE_SECONDS = 0.05             # floor for the Fadetime knob (no /~0)
 
 	def __init__(self, o):
@@ -21,14 +23,6 @@ class ShowExt:
 		self._target_video = v
 		self._fade_start = absTime.seconds
 		self._state_entered_at = absTime.seconds
-		run("args[0].Tick()", self, delayFrames=self.TICK_FRAMES)
-
-	def _is_current(self):
-		"""False on instances orphaned by a re-init — their run() chains must
-		die quietly (never runs.kill: see the td-tool checklist). Without this
-		guard every live file-save adds another heartbeat mutating the SAME
-		state table -> auto-advance fires N times too fast."""
-		return self.ownerComp.ext.ShowExt is self
 
 	def _state_table(self):
 		return self.ownerComp.op('state')
@@ -88,13 +82,7 @@ class ShowExt:
 		self.GotoState(self.State + 1)
 
 	def Tick(self):
-		# auto-advance heartbeat. Suppress via the Auto knob — never kill the
-		# run chain itself.
-		if not self._is_current():
-			return
-		try:
-			if int(self._knobs().par.Auto) and \
-					absTime.seconds - self._state_entered_at >= float(self._knobs().par.Holdtime):
-				self.Next()
-		finally:
-			run("args[0].Tick()", self, delayFrames=self.TICK_FRAMES)
+		# auto-advance, driven by the heartbeat DAT (suppress via Auto knob)
+		if int(self._knobs().par.Auto) and \
+				absTime.seconds - self._state_entered_at >= float(self._knobs().par.Holdtime):
+			self.Next()
