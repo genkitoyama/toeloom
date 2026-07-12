@@ -163,56 +163,75 @@ def mvvm_compose(name, model, views, commands=None, viewmodels=None,
     return spec
 
 
-# ---------------------------------------------------------------- MVVM: extension skeleton
-def extension_skeleton(class_name, tick=True, tick_frames=30):
-    """Canonical starting point for Model Extension code (returns source to
-    grow from / write to the `external` .py). Encodes the live-edit traps:
+# ---------------------------------------------------------------- code principles
+def heartbeat(node="tick", method="Tick", every=30, target="..", tile=None):
+    """Op-driven periodic caller: an Execute DAT firing op(target).<method>()
+    every N frames — THE way to give an Extension periodic work (code
+    principle 1: time belongs to ops; the extension never run()-reschedules
+    itself. Self-scheduling multiplies on re-init: the orphaned instance
+    keeps its own chain alive, mutating the SAME shared tables N times too
+    fast — measured live before this recipe replaced the pattern).
 
-      - **re-init multiplies run() heartbeats**: saving the synced .py or
-        pulsing Re-Init creates a NEW instance while the OLD chain keeps
-        firing (sharing the same tables via ownerComp -> auto-advance runs
-        N times too fast). Each Tick first checks it still IS the current
-        extension (`ownerComp.ext.<Class> is self`) and dies quietly
-        otherwise — never runs.kill (that hangs snap/verify contexts).
-      - **promoted APIs called from exprs must be TOTAL**: an exception
-        surfaces as a node error on every consumer — return a default
-        (0.0, '') for out-of-range input instead of raising.
-      - **instance attributes are transient** (reset on re-init) — persist
-        what matters in a state Table DAT.
+    Op-driven, the CURRENT extension is looked up on every call, so re-init
+    is safe by construction — no generation guard needed in the class.
+
+    Probed facts baked in:
+      - onFrameStart fires headless in non-realtime (94 calls / 90 frames)
+        => auto-advance is visible in snaps.
+      - even a frames=0 verify cooks a handful of frames during startup
+        (~4 measured) => keep <method> cheap and time-guarded, not
+        call-counted.
+    Encoded traps: `framestart` defaults OFF; unused-callback stubs
+    (checklist 6)."""
+    stubs = "\n".join("def %s(%s): return" % (n, a) for n, a in [
+        ("onStart", ""), ("onCreate", ""), ("onExit", ""),
+        ("onFrameEnd", "frame"), ("onPlayStateChange", "state")])
+    code = ("def onFrameStart(frame):\n"
+            "\tif int(frame) %% %d:\n"
+            "\t\treturn\n"
+            "\top(%r).%s()\n\n" % (every, target, method)) + stubs + "\n"
+    return _tiled({"node": node, "type": "DAT:execute",
+                   "params": {"active": 1, "framestart": 1},
+                   "code": code,
+                   "role": "heartbeat: op('%s').%s() every %d frames (op-driven, "
+                           "re-init safe)" % (target, method, every)}, tile)
+
+
+def extension_skeleton(class_name, tick=True):
+    """Canonical starting point for Model Extension code (returns source to
+    grow from / write to the `external` .py). Encodes the code principles
+    (full text in the td-tool skill):
+
+      1. state in ops, computation in Python, TIME in ops — the class never
+         run()-reschedules itself; periodic work is a plain Tick() method
+         driven by ``heartbeat()`` (or logic_comp(heartbeat=N)). Instance
+         attributes are transient caches (they reset on re-init); durable
+         state lives in a Table DAT.
+      2. total at the boundary, fail-fast inside — pull-path APIs
+         (properties / methods called from exprs every cook) return defaults
+         for out-of-range input (an exception becomes a node error on every
+         consumer); event-path commands clamp their inputs but may raise on
+         programmer error; private helpers raise freely.
     """
     doc = ('\t"""Model: <one line on the domain>. Promoted methods are the\n'
            "\tuse cases; durable state lives in the `state` table (instance\n"
            '\tattributes reset when the extension re-initializes)."""\n')
     head = ("class %s:\n" % class_name) + doc + "\n"
-    if not tick:
-        return head + (
-            "\tdef __init__(self, o):\n"
+    body = ("\tdef __init__(self, o):\n"
             "\t\tself.ownerComp = o\n")
-    return head + (
-        "\tTICK_FRAMES = %d%s\n"
-        "\n"
-        "\tdef __init__(self, o):\n"
-        "\t\tself.ownerComp = o\n"
-        "\t\trun(\"args[0].Tick()\", self, delayFrames=self.TICK_FRAMES)\n"
-        "\n"
-        "\tdef _is_current(self):\n"
-        "\t\t# False on instances orphaned by a re-init -- their run() chains\n"
-        "\t\t# must die quietly (never runs.kill; see the td-tool checklist)\n"
-        "\t\treturn self.ownerComp.ext.%s is self\n"
-        "\n"
-        "\tdef Tick(self):\n"
-        "\t\tif not self._is_current():\n"
-        "\t\t\treturn\n"
-        "\t\ttry:\n"
-        "\t\t\tpass  # periodic work here (read knobs, advance state, ...)\n"
-        "\t\tfinally:\n"
-        "\t\t\trun(\"args[0].Tick()\", self, delayFrames=self.TICK_FRAMES)\n"
-        % (tick_frames, "                    # heartbeat period (~0.5s at 60fps)",
-           class_name))
+    if tick:
+        body += (
+            "\n"
+            "\tdef Tick(self):\n"
+            "\t\t# periodic work (driven by the heartbeat DAT -- this class\n"
+            "\t\t# never schedules itself; see the td-tool code principles)\n"
+            "\t\tpass\n")
+    return head + body
 
 
 # ---------------------------------------------------------------- MVVM: model + commands
-def logic_comp(node, class_name, code, external=None, state_rows=None, tile=None):
+def logic_comp(node, class_name, code, external=None, state_rows=None,
+               heartbeat_every=None, tile=None):
     """The MODEL of an MVVM-structured show: a COMP holding the domain logic
     as a promoted Extension class (+ an optional `state` Table DAT).
 
@@ -241,6 +260,10 @@ def logic_comp(node, class_name, code, external=None, state_rows=None, tile=None
         kids.append({"node": "state", "type": "DAT:table",
                      "table_spec": {"rows": state_rows},
                      "role": "model state (persisted per save)"})
+    if heartbeat_every:
+        # code principle 1: time belongs to ops — the op drives Tick(), the
+        # class never run()-reschedules itself (re-init safe by construction)
+        kids.append(heartbeat(every=heartbeat_every))
     return _tiled({"node": node, "type": "COMP:base",
                    "extensions": [{"object": "op('./%s').module.%s(me)" % (class_name, class_name),
                                    "promote": True}],

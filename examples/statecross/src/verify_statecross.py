@@ -86,18 +86,16 @@ def run(OUT):
     res['weight_out_of_range_is_zero'] = (logic.Weight(99) == 0.0
                                           and logic.Weight(-1) == 0.0)
 
-    # zombie-tick guard: after a re-init the ORPHANED instance's Tick must
-    # die quietly (no reschedule, no state mutation) — without the guard every
-    # live file-save adds another heartbeat on the same state table
+    # code principle 1 (structural): the extension never schedules itself —
+    # the heartbeat DAT drives Tick(), so a re-init CANNOT multiply
+    # heartbeats (the old run()-chain pattern did, measured live)
+    res['ext_never_self_schedules'] = 'run(' not in op(base + '/logic/ShowExt').text
+    hb = op(base + '/logic/tick')
+    res['heartbeat_wired'] = bool(hb) and int(hb.par.framestart) == 1 \
+        and "op('..').Tick()" in hb.text
     old_ext = logic.ext.ShowExt
     logic.par.reinitextensions.pulse()
-    new_ext = logic.ext.ShowExt
-    res['reinit_swaps_instance'] = new_ext is not old_ext
-    state_before = logic.State
-    pending_before = len(runs)
-    old_ext.Tick()
-    res['zombie_tick_dies'] = (len(runs) == pending_before
-                               and logic.State == state_before)
+    res['reinit_swaps_instance'] = logic.ext.ShowExt is not old_ext
 
     errs = []
     def walk(o):
