@@ -9,6 +9,7 @@
     toeloom probe   snippet.py                run snippet on a fresh scaffold
     toeloom harvest                           re-harvest the catalog from TD
     toeloom livesync out.toe                  save the OPEN TD + harvest knobs
+    toeloom ingest  my.toe -o spec.json       decompile a .toe into a spec
 """
 import argparse
 import gzip
@@ -168,50 +169,44 @@ def cmd_harvest(args):
     return 0
 
 
-def _knobs_bridge(toe, at):
-    """Harvest moved knobs from a saved .toe. Knob recovery rides on .toe
-    ingest, which toeloom does not have yet — bridge to td-json-net's
-    toedir/knobs.py ($TD_JSON_NET or the sibling checkout) until the ingest
-    port lands, then replace this with a native call."""
-    import os
-    import subprocess
+def _harvest_knobs(toe, at):
+    """Harvest moved knobs from a saved .toe (native: toeloom.knobs)."""
+    from . import knobs
     from . import mcp as mcp_mod
-    root = os.environ.get("TD_JSON_NET")
-    cand = (Path(root).expanduser() if root
-            else Path(__file__).resolve().parents[2].parent / "td-json-net")
-    toedir = cand / "toedir"
-    if not (toedir / "knobs.py").is_file():
-        print("BLOCKED: knob harvest needs .toe ingest, which toeloom lacks "
-              "so far, and td-json-net was not found at %s "
-              "(set $TD_JSON_NET to its checkout)" % cand)
-        return 1
-    code = ("import sys, json; sys.path.insert(0, sys.argv[1]); import knobs; "
-            "print(json.dumps(knobs.knob_values(sys.argv[2], at=sys.argv[3])))")
-    r = subprocess.run([sys.executable, "-c", code, str(toedir), str(toe), at],
-                       capture_output=True, text=True)
-    if r.returncode:
-        print((r.stdout or "").rstrip())
-        print((r.stderr or "").rstrip())
-        return r.returncode
     try:
-        values = json.loads(r.stdout.strip().splitlines()[-1])
-    except (ValueError, IndexError):
-        print("BLOCKED: unexpected knobs.py output:\n%s" % r.stdout)
+        values = knobs.knob_values(toe, at=at)
+    except (RuntimeError, FileNotFoundError) as e:
+        print("BLOCKED: %s" % e)
         return 1
     # the bundled mcp COMP's own cparms (Port etc.) are infrastructure,
     # not user knobs — keep them out of the report
     values = {p: ks for p, ks in values.items()
               if p.rsplit("/", 1)[-1] != mcp_mod.NODE_NAME}
-    if not values:
-        print("knobs: nothing moved (all defaults)")
-        return 0
-    print("knobs: %d module(s) tuned" % len(values))
-    for path, ks in values.items():
-        print("  %s" % path)
-        for k in ks:
-            print("    %-12s = %-10s (kwarg: %s)"
-                  % (k["knob"], json.dumps(k["value"], ensure_ascii=False),
-                     k["kwarg"]))
+    print(knobs.format_knobs(values))
+    return 0
+
+
+def cmd_ingest(args):
+    from . import ingest as ingest_mod
+    src = Path(args.src).expanduser()
+    if not src.exists():
+        sys.exit("no such file or directory: %s" % src)
+    sidecars = args.sidecars
+    if sidecars is None and args.out:
+        sidecars = str(Path(args.out).with_suffix("")) + ".sidecars"
+    if src.is_dir():
+        spec, warnings = ingest_mod.ingest_dir(src, at=args.at, sidecars=sidecars)
+    else:
+        spec, warnings = ingest_mod.ingest_toe(src, at=args.at, sidecars=sidecars)
+    text = json.dumps(spec, ensure_ascii=False, indent=2)
+    if args.out:
+        Path(args.out).write_text(text, encoding="utf-8")
+        n_nodes = sum(1 for _ in ingest_mod.walk(spec["add"]))
+        print("ingested %s -> %s  (%d nodes)" % (src.name, args.out, n_nodes))
+    else:
+        print(text)
+    for w in warnings:
+        print("WARN:", w)
     return 0
 
 
@@ -242,7 +237,7 @@ def cmd_livesync(args):
         print("saved -> %s" % saved)
     if not toe.exists():
         sys.exit("no such .toe: %s" % toe)
-    return _knobs_bridge(toe, args.at)
+    return _harvest_knobs(toe, args.at)
 
 
 def main(argv=None):
@@ -321,6 +316,19 @@ def main(argv=None):
     p.add_argument("--no-save", action="store_true",
                    help="skip project.save() (already saved manually in TD)")
     p.set_defaults(fn=cmd_livesync)
+
+    p = sub.add_parser("ingest",
+                       help="decompile an existing .toe (or .toe.dir) into a "
+                            "spec (byte-faithful round-trip by default)")
+    p.add_argument("src", help="a .toe, or a toeexpand'ed .toe.dir")
+    p.add_argument("-o", "--out", help="write the spec here (default: stdout)")
+    p.add_argument("--at", default="project1",
+                   help="network whose children to ingest (default: project1)")
+    p.add_argument("--sidecars", metavar="DIR",
+                   help="dump undecodable binary sidecars here (default: "
+                        "<out>.sidecars when -o is given, else reference "
+                        "them in place)")
+    p.set_defaults(fn=cmd_ingest)
 
     args = ap.parse_args(argv)
     return args.fn(args)

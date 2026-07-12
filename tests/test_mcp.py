@@ -154,17 +154,28 @@ class TestExecPython(unittest.TestCase):
 
 
 class TestLivesyncCLI(unittest.TestCase):
-    def _fake_td_json_net(self, tmp):
-        """A fake td-json-net checkout with an importable knobs module."""
-        root = Path(tmp) / "td-json-net"
-        (root / "toedir").mkdir(parents=True)
-        (root / "toedir" / "knobs.py").write_text(
-            "def knob_values(src, at='project1'):\n"
-            "    return {'project1/demo':\n"
-            "            [{'knob': 'Gain', 'kwarg': 'gain', 'value': 0.42}],\n"
-            "            'project1/mcp_webserver_base':\n"
-            "            [{'knob': 'Port', 'kwarg': 'port', 'value': 9981}]}\n",
+    def _tuned_dir(self, tmp):
+        """A mini expanded project with moved knobs (custom-mode params):
+        one user knob on `demo` and the bundled mcp COMP's own Port cparm.
+        livesync harvests it natively (toeloom.knobs) — a .toe.dir path works
+        wherever a .toe does, no TD tools needed."""
+        from toeloom import patch as patch_mod
+        root = Path(tmp) / "mini.toe.dir"
+        (root / "project1").mkdir(parents=True)
+        (Path(tmp) / "mini.toe.toc").write_text(
+            ".build\nproject1.n\nproject1.parm\n", encoding="utf-8")
+        (root / "project1.n").write_text(
+            "COMP:container\ntile 0 0 400 244\nflags =  viewer 1 parlanguage 0\nend\n",
             encoding="utf-8")
+        (root / "project1.parm").write_text("?\n?\n", encoding="utf-8")
+        spec = {"add": [
+            {"node": "project1/demo", "type": "COMP:base", "tile": [0, 0, 120, 120],
+             "params": {"Gain": {"mode": 67108864, "raw": "0.42"}}},
+            {"node": "project1/mcp_webserver_base", "type": "COMP:base",
+             "tile": [200, 0, 120, 120],
+             "params": {"Port": {"mode": 67108864, "raw": "9981"}}},
+        ]}
+        patch_mod.patch_dir(root, spec)
         return root
 
     def test_blocked_when_td_unreachable(self):
@@ -204,46 +215,34 @@ class TestLivesyncCLI(unittest.TestCase):
                 srv.server_close()
             self.assertEqual(rc, 1)
 
-    def test_save_and_bridge_roundtrip(self):
+    def test_save_and_native_harvest_roundtrip(self):
         with tempfile.TemporaryDirectory() as tmp:
-            toe = Path(tmp) / "x.toe"
-            toe.write_bytes(b"toe")
+            tuned = self._tuned_dir(tmp)
             srv = _serve({"success": True, "error": None,
-                          "data": {"result": str(toe), "stdout": _DBG}})
-            old = os.environ.get("TD_JSON_NET")
-            os.environ["TD_JSON_NET"] = str(self._fake_td_json_net(tmp))
+                          "data": {"result": str(tuned), "stdout": _DBG}})
             buf = io.StringIO()
             try:
                 with contextlib.redirect_stdout(buf):
-                    rc = cli.main(["livesync", str(toe),
+                    rc = cli.main(["livesync", str(tuned),
                                    "--port", str(srv.server_address[1])])
             finally:
                 srv.shutdown()
                 srv.server_close()
-                if old is None:
-                    del os.environ["TD_JSON_NET"]
-                else:
-                    os.environ["TD_JSON_NET"] = old
             self.assertEqual(rc, 0)
             out = buf.getvalue()
             self.assertIn("project1/demo", out)             # user knob reported
             self.assertIn("gain", out)
+            self.assertIn("0.42", out)
             self.assertNotIn("mcp_webserver_base", out)     # infra cparm filtered
 
-    def test_bridge_blocked_without_td_json_net(self):
+    def test_no_save_harvests_without_td(self):
         with tempfile.TemporaryDirectory() as tmp:
-            toe = Path(tmp) / "x.toe"
-            toe.write_bytes(b"toe")
-            old = os.environ.get("TD_JSON_NET")
-            os.environ["TD_JSON_NET"] = str(Path(tmp) / "nowhere")
-            try:
-                rc = cli.main(["livesync", str(toe), "--no-save"])
-            finally:
-                if old is None:
-                    del os.environ["TD_JSON_NET"]
-                else:
-                    os.environ["TD_JSON_NET"] = old
-            self.assertEqual(rc, 1)
+            tuned = self._tuned_dir(tmp)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = cli.main(["livesync", str(tuned), "--no-save"])
+            self.assertEqual(rc, 0)
+            self.assertIn("Gain", buf.getvalue())
 
 
 if __name__ == "__main__":

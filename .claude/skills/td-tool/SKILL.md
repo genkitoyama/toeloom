@@ -98,7 +98,7 @@ CLI = `/Users/tozangenki/Documents/dev/toeloom/.venv/bin/toeloom`、
 - **モード分離**: build/verify/snap/probe は TD 起動中は拒否される(プロセスガード)。生成・検証は TD を閉じて、微調整は開いて、の2モードを行き来する。ライブ中に使えるのは `livesync` だけ。
 - **バージョンゲート**: touchdesigner-mcp は毎ツール呼び出しで tox↔server のバージョン一致を検査し、不一致は即失敗。npx の server が上がったら zip も取り直して**展開フォルダごと**差し替える(tox は隣の `modules/` を相対参照 — フォルダ構造を崩さない。external tox 参照なので生成済み .toe にも自動で追従)。
 
-(knobs 回収は .toe ingest に乗るため、ingest 移植までは td-json-net の `toedir/knobs.py` へ自動ブリッジ — 位置は `$TD_JSON_NET` で上書き可。)
+(knobs 回収は `toeloom ingest`(.toe→spec 逆コンパイル)の上でネイティブに動く: 保存済み .toe から非デフォルトの custom param=動かしたつまみだけを抜く。`mcp_webserver_base` 自身の cparm は除外。既存 .toe のリファクタや構造の収穫にも `toeloom ingest my.toe -o spec.json` が使える。)
 
 ## spec クックブック
 
