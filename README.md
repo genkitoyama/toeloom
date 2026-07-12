@@ -147,12 +147,11 @@ override は `--force` / `--allow-build-mismatch` で明示的に。
 ## ロードマップ
 
 recipes+compose の移植、GitHub Actions CI、`toeloom params`、touchdesigner-mcp 連携
-(ライブ微調整)は完了済み。残り:
+(ライブ微調整)、ingest(既存 .toe → spec のバイト一致 round-trip / `livesync` の
+つまみ回収もネイティブ化)、`.tox` 単体部品出力、Windows 対応は完了済み。残り:
 
-- ingest(既存 .toe → spec、バイト一致 round-trip)— `livesync` のつまみ回収の
-  ネイティブ化(td-json-net ブリッジの撤去)もここに乗る
-- regress(ゴールデンイメージ回帰)+ `.tox` 出力
-- Windows 対応(`td.py` 先頭のプラットフォームブロック差し替えのみで済む設計)
+- regress(ゴールデンイメージ回帰) — recipes/layout/build を変えたとき、構造検証では
+  気づけない**見た目のデグレ**(白飛び・全消え・tile 重なり)を snap の知覚差分で機械検出
 
 ## 開発
 
