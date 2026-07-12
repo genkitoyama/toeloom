@@ -60,10 +60,12 @@ toeloom snap  demo.toe /project1/demo/out1 --frames 30,150   # 見た目を PNG 
 | `toeloom probe snippet.py` | `run(OUT)` snippet を素の scaffold で実行(API 調査) | 起動 |
 | `toeloom harvest` | 型/param カタログを再収穫+差分レポート | 起動 |
 | `toeloom livesync out.toe` | **開いている TD** を保存→動かしたつまみを回収(下記「ライブ微調整」) | 開いている TD |
+| `toeloom ingest my.toe -o spec.json` | 逆方向: 既存 `.toe` を spec に逆コンパイル(既定でバイト一致 round-trip) | 不要† |
 
 *`cparm_spec`/`table_spec` を含む spec は authoring のため TD を1回起動する。
 ユーザーの TD が起動中のときは(多重起動を避けるため)TD を使う操作を拒否/スキップする
 (例外は `livesync` — こちらは逆に、開いている TD が相手)。
+†`.toe` を渡すと `toeexpand`(CLI のみ・TD 起動なし)を1回走らせる。展開済み `.toe.dir` を渡せば完全に不要。
 
 ## ライブ微調整(TD を開いたまま)— touchdesigner-mcp 連携
 
@@ -83,8 +85,9 @@ toeloom livesync out.toe                                            # ③ 保存
   場所は `$TD_MCP_TOX` でも指定可。
 - `livesync` は開いている TD に `project.save()` を打ち込み(**保存先パス照合つき** — 別の
   プロジェクトが開いていたら誤収穫せず中断)、動かしたつまみを kwarg 名つきで回収する。
-- つまみ回収は `.toe` ingest に乗るため、ingest 移植までは td-json-net の `toedir/knobs.py`
-  へ自動ブリッジする(`$TD_JSON_NET` で位置を上書き可)。
+- つまみ回収は `.toe` ingest(`toeloom ingest`)の上に乗る: 保存済み `.toe` を spec に
+  逆コンパイルし、非デフォルトの custom param(=ユーザーが動かしたつまみ)だけを抜き出す。
+  `mcp_webserver_base` 自身の cparm はインフラなので回収レポートから除外する。
 - 運用は2モードの行き来: **生成/verify/snap は TD を閉じて、微調整は開いて**。
   touchdesigner-mcp は tox↔サーバーのバージョン一致を毎呼び出しで検査する
   (詳細は `src/toeloom/mcp.py` の docstring)。
