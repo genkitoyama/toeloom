@@ -16,7 +16,10 @@ git clone <this repo> && cd toeloom
 python3 -m venv .venv && .venv/bin/pip install -e .
 ```
 
-前提: macOS + TouchDesigner(`/Applications/TouchDesigner.app`。別の場所なら `TD_APP` で指定)。
+前提: macOS または Windows + TouchDesigner。macOS は `/Applications/TouchDesigner.app`、
+Windows は `C:\Program Files\Derivative\TouchDesigner.<build>`(複数あれば最新)を自動検出
+— 別の場所なら `TD_APP` で指定。**Windows は実機未検証**(TD 不要のテストのみ CI の
+windows ランナーで検証。パス解決が違ったら `TD_APP`/`TD_SCAFFOLD` で上書きできる)。
 同梱のカタログは **TD build 2025.32460** から収穫したもの。別ビルドでは `toeloom harvest`
 で再収穫する(ビルドが食い違うと build は**エラーで止まる** — 仕様)。
 

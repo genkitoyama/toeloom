@@ -38,7 +38,7 @@ _CPARM_SNIPPET = '''
 def run(OUT):
     import json, os
 
-    spec = json.load(open(os.environ["SIDECAR_SPEC"]))
+    spec = json.load(open(os.environ["SIDECAR_SPEC"], encoding="utf-8"))
     out_tox = os.environ["SIDECAR_OUT"]
 
     c = root.create(baseCOMP, "cparm_src")
@@ -85,7 +85,7 @@ def run(OUT):
 
     c.save(out_tox)
     json.dump({"saved": out_tox, "customPars": [p.name for p in c.customPars], "log": log},
-              open(OUT, "w"), indent=1, default=str)
+              open(OUT, "w", encoding="utf-8"), indent=1, default=str)
 '''
 
 # TD-side snippet: author Table DAT cells (t.text / appendRow DO populate the
@@ -94,7 +94,7 @@ _TABLE_SNIPPET = '''
 def run(OUT):
     import json, os
 
-    spec = json.load(open(os.environ["SIDECAR_SPEC"]))
+    spec = json.load(open(os.environ["SIDECAR_SPEC"], encoding="utf-8"))
     out_tox = os.environ["SIDECAR_OUT"]
 
     c = root.create(baseCOMP, "table_src")
@@ -109,7 +109,7 @@ def run(OUT):
     c.save(out_tox)
     json.dump({"saved": out_tox, "numRows": t.numRows, "numCols": t.numCols,
                "cell00": (t[0, 0].val if t.numRows and t.numCols else None)},
-              open(OUT, "w"), indent=1, default=str)
+              open(OUT, "w", encoding="utf-8"), indent=1, default=str)
 '''
 
 _KINDS = {

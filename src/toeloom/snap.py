@@ -61,7 +61,7 @@ def _finish():
         if len(FRAMES) == 1 and entry.get("pngs"):
             entry["png"] = list(entry["pngs"].values())[0]
             del entry["pngs"]
-    json.dump(_res, open(OUT, "w"), default=str)
+    json.dump(_res, open(OUT, "w", encoding="utf-8"), default=str)
     try:
         project.quit(force=True)
     except Exception:

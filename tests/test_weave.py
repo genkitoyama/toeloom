@@ -100,7 +100,7 @@ class TestSurvivalGate(unittest.TestCase):
         toe.write_bytes(b"fake")
         root = Path(tempfile.mkdtemp())
         (root / "project1").mkdir()
-        (root / "project1" / "a.n").write_text("TOP:noise\nend\n")
+        (root / "project1" / "a.n").write_text("TOP:noise\nend\n", encoding="utf-8")
         with mock.patch("toeloom.td.expand", return_value=root):
             self.assertEqual(_survival_gate(toe, [("add-node", "project1/a", "x")]),
                              {"expected": 1, "found": 1})
