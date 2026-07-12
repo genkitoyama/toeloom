@@ -258,7 +258,7 @@ def run(OUT):
     finally:
         scratch.destroy()
     json.dump({'build': app.build, 'version': app.version,
-               'failed': failed, 'ops': cat, 'create_to_n': create_to_n}, open(OUT, 'w'))
+               'failed': failed, 'ops': cat, 'create_to_n': create_to_n}, open(OUT, 'w', encoding="utf-8"))
 '''
 
 # params whose menu items are enumerated from the machine (devices, network

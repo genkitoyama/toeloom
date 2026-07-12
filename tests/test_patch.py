@@ -144,14 +144,14 @@ def _mini_scaffold(work, name="mini"):
     """Hand-written minimal expanded dir (.toc + project1 anchor) — no TD."""
     root = os.path.join(work, name + ".toe.dir")
     os.makedirs(os.path.join(root, "project1"))
-    with open(os.path.join(work, name + ".toe.toc"), "w") as fh:
+    with open(os.path.join(work, name + ".toe.toc"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join([".build", "project1.n", "project1.parm", "perform.n"]) + "\n")
     for fname, text in [("project1.n", "COMP:container\ntile 0 0 400 244\n"
                          "flags =  viewer 1 parlanguage 0\nend\n"),
                         ("project1.parm", "?\n?\n"),
                         ("perform.n", "COMP:window\ntile 0 300 130 72\n"
                          "flags =  viewer 1 parlanguage 0\nend\n")]:
-        with open(os.path.join(root, fname), "w") as fh:
+        with open(os.path.join(root, fname), "w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
     return root
 
@@ -185,7 +185,7 @@ class TestPatchDir(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(self.root, rel)), rel)
 
     def test_toc_registration_order(self):
-        with open(os.path.join(self.work, "mini.toe.toc")) as fh:
+        with open(os.path.join(self.work, "mini.toe.toc"), encoding="utf-8") as fh:
             toc = [ln for ln in fh.read().split("\n") if ln]
         # children registered depth-first right after their parent; everything
         # added before perform.n (misordered entries vanish on load)
@@ -195,7 +195,7 @@ class TestPatchDir(unittest.TestCase):
         self.assertLess(toc.index("project1/note.n"), toc.index("project1/note.text"))
 
     def test_expr_written_as_mode17(self):
-        with open(os.path.join(self.root, "project1/box/n1.parm")) as fh:
+        with open(os.path.join(self.root, "project1/box/n1.parm"), encoding="utf-8") as fh:
             self.assertIn("period 17 1 absTime.seconds", fh.read())
 
     def test_add_existing_node_warns(self):
@@ -223,7 +223,7 @@ class TestTypeHandling(unittest.TestCase):
     def test_create_name_resolves_to_token(self):
         root, (report, warnings) = self._patch(
             {"node": "project1/lev", "type": "levelTOP", "tile": [0, 0]})
-        with open(os.path.join(root, "project1/lev.n")) as fh:
+        with open(os.path.join(root, "project1/lev.n"), encoding="utf-8") as fh:
             self.assertTrue(fh.read().startswith("TOP:level\n"))
         self.assertEqual(warnings, [])
 
@@ -248,9 +248,9 @@ class TestEdits(unittest.TestCase):
         report, warnings = P.patch_dir(root, {"edits": [
             {"node": "project1/lev", "tile": [120, -40], "params": {"opacity": 0.9}}]})
         self.assertEqual(warnings, [])
-        with open(os.path.join(root, "project1/lev.n")) as fh:
+        with open(os.path.join(root, "project1/lev.n"), encoding="utf-8") as fh:
             self.assertIn("tile 120 -40 130 72", fh.read())   # W/H tail preserved
-        with open(os.path.join(root, "project1/lev.parm")) as fh:
+        with open(os.path.join(root, "project1/lev.parm"), encoding="utf-8") as fh:
             self.assertIn("opacity 0 0.9", fh.read())
 
 
@@ -267,7 +267,7 @@ class TestComments(unittest.TestCase):
         self.addCleanup(shutil.rmtree, work)
         root = _mini_scaffold(work)
         P.patch_dir(root, {"add": [node]})
-        with open(os.path.join(root, "project1/%s.n" % node["node"].split("/")[-1])) as fh:
+        with open(os.path.join(root, "project1/%s.n" % node["node"].split("/")[-1]), encoding="utf-8") as fh:
             return fh.read()
 
     def test_comment_line_position_and_quoting(self):
@@ -307,7 +307,7 @@ class TestComments(unittest.TestCase):
         root = _mini_scaffold(work)
         P.patch_dir(root, {"add": [{"node": "project1/m", "type": "COMP:base"}]})
         P.patch_dir(root, {"edits": [{"node": "project1/m", "comment": "added later"}]})
-        with open(os.path.join(root, "project1/m.n")) as fh:
+        with open(os.path.join(root, "project1/m.n"), encoding="utf-8") as fh:
             self.assertIn('comment "added later"', fh.read())
 
     def test_non_ascii_comment_gets_utf8_bom(self):
@@ -376,22 +376,22 @@ class TestGraft(unittest.TestCase):
 
     def test_root_params_and_tile_edited(self):
         work, root, _, _ = self._graft()
-        with open(os.path.join(root, "project1/note1.parm")) as fh:
+        with open(os.path.join(root, "project1/note1.parm"), encoding="utf-8") as fh:
             parm = fh.read()
         self.assertIn('Titletext 67108928 Model', parm)
         self.assertIn('Bodytext 67108928 ﻿"状態機械の本体"', parm)
-        with open(os.path.join(root, "project1/note1.n")) as fh:
+        with open(os.path.join(root, "project1/note1.n"), encoding="utf-8") as fh:
             n = fh.read()
         self.assertIn("tile 100 -50 600 300", n)     # box position AND size
 
     def test_color_tints_node(self):
         work, root, _, _ = self._graft(color=[0.2, 0.4, 0.8])
-        with open(os.path.join(root, "project1/note1.n")) as fh:
+        with open(os.path.join(root, "project1/note1.n"), encoding="utf-8") as fh:
             self.assertIn("color 0.2 0.4 0.8 ", fh.read())
 
     def test_toc_registers_whole_subtree_in_template_order(self):
         work, root, _, _ = self._graft()
-        with open(os.path.join(work, "mini.toe.toc")) as fh:
+        with open(os.path.join(work, "mini.toe.toc"), encoding="utf-8") as fh:
             toc = [ln for ln in fh.read().split("\n") if ln]
         self.assertIn("project1/note1.n", toc)
         self.assertIn("project1/note1/annotation.n", toc)
@@ -419,7 +419,7 @@ class TestNodeColor(unittest.TestCase):
         self.addCleanup(shutil.rmtree, work)
         root = _mini_scaffold(work)
         P.patch_dir(root, {"add": [node]})
-        with open(os.path.join(root, "project1/%s.n" % node["node"].split("/")[-1])) as fh:
+        with open(os.path.join(root, "project1/%s.n" % node["node"].split("/")[-1]), encoding="utf-8") as fh:
             return fh.read()
 
     def test_synthesized_node_color(self):
@@ -433,7 +433,7 @@ class TestNodeColor(unittest.TestCase):
         root = _mini_scaffold(work)
         P.patch_dir(root, {"add": [{"node": "project1/m", "type": "COMP:base"}]})
         P.patch_dir(root, {"edits": [{"node": "project1/m", "color": [0.8, 0.52, 0.24]}]})
-        with open(os.path.join(root, "project1/m.n")) as fh:
+        with open(os.path.join(root, "project1/m.n"), encoding="utf-8") as fh:
             self.assertIn("color 0.8 0.52 0.24 ", fh.read())
 
     def test_mvvm_recipes_carry_role_colors(self):

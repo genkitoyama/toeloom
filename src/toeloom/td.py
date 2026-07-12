@@ -92,10 +92,10 @@ def td_running():
     if _IS_WIN:
         out = subprocess.run(
             ["tasklist", "/FI", "IMAGENAME eq TouchDesigner.exe", "/NH"],
-            capture_output=True, text=True)
+            capture_output=True, text=True, encoding="utf-8")
         return "TouchDesigner.exe" in (out.stdout or "")
     out = subprocess.run(["pgrep", "-f", "MacOS/TouchDesigner"],
-                         capture_output=True, text=True)
+                         capture_output=True, text=True, encoding="utf-8")
     return bool(out.stdout.strip())
 
 
@@ -119,7 +119,7 @@ def expand(toe):
     """toeexpand with output checking. Returns the .dir path.
     toe* tools return exit 1 even on success — judge by the artifacts."""
     require_tools(need_scaffold=False)
-    res = subprocess.run([TOEEXPAND, str(toe)], capture_output=True, text=True)
+    res = subprocess.run([TOEEXPAND, str(toe)], capture_output=True, text=True, encoding="utf-8")
     dirpath = Path(str(toe) + ".dir")
     if not dirpath.is_dir():
         raise RuntimeError("toeexpand produced no %s\nstderr: %s"
@@ -131,7 +131,7 @@ def collapse(toe):
     """toecollapse with output checking. Reads <toe>.dir + <toe>.toc."""
     require_tools(need_scaffold=False)
     before = Path(toe).stat().st_mtime_ns if Path(toe).exists() else None
-    res = subprocess.run([TOECOLLAPSE, str(toe)], capture_output=True, text=True)
+    res = subprocess.run([TOECOLLAPSE, str(toe)], capture_output=True, text=True, encoding="utf-8")
     p = Path(toe)
     if not p.exists() or p.stat().st_mtime_ns == before:
         raise RuntimeError("toecollapse did not (re)write %s\nstderr: %s"
@@ -155,7 +155,7 @@ def _go():
         run(OUT)
     except Exception:
         import traceback
-        with open(OUT, "w") as fh:
+        with open(OUT, "w", encoding="utf-8") as fh:
             fh.write("ERROR:\\n" + traceback.format_exc())
     try:
         project.quit(force=True)
@@ -224,7 +224,7 @@ def run_in_td(snippet, frames=0, toe=None, timeout=90, code=None, out=None):
                          "calls like cook(force=True)); TD was killed" % timeout}
     if not os.path.exists(out):
         return {"error": "no output written; TD failed to run the snippet"}
-    text = Path(out).read_text()
+    text = Path(out).read_text(encoding="utf-8")
     try:
         return json.loads(text)
     except Exception:

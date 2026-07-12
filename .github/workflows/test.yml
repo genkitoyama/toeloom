@@ -19,3 +19,17 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e .
       - run: python -m unittest discover -s tests -v
+
+  # Guards the cross-platform invariant: no code path may open a file or
+  # decode subprocess output with the platform-default encoding (cp1252 on
+  # Windows breaks on non-ASCII paths/content). EncodingWarning needs 3.10+,
+  # so this runs on its own instead of inside the 3.9-inclusive matrix.
+  encoding-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - run: python -X warn_default_encoding -W error::EncodingWarning -m unittest discover -s tests

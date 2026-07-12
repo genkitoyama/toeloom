@@ -189,7 +189,7 @@ def run(OUT):
                 res["node_errors"].append([c.path, e])
             walk(c)
     walk(op("/project1"))
-    json.dump(res, open(OUT, "w"), indent=1, default=str)
+    json.dump(res, open(OUT, "w", encoding="utf-8"), indent=1, default=str)
 '''
 
 
