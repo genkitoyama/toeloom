@@ -7,6 +7,7 @@ Fadetime 秒(既定 1s)のクロスフェード。
 ```
 logic(Model)      ShowExt: State / Weight(i)=動画iの重み / Next() / GotoState() / Tick()
                   state table(現在状態) + cues table(状態→動画 — 行を足せば状態が増える)
+                  + tick(heartbeat DAT — Tick() は op 駆動。コード原則1: 自己スケジュールしない)
 commands(Command) Next ボタン → chopexec → logic.Next()
 control(VM)       Auto / Holdtime / Fadetime つまみ
 signals(VM)       state + 重み w0..w4 を CHOP チャンネルとして公開
@@ -17,7 +18,7 @@ screen(View)      動画5本 × 重み(level) → 加算合成 → HUD → out1
 statecross/
 ├── statecross.toe   # 成果物 — TD で開くのはこれだけ
 ├── README.md
-├── src/             # 再生成スクリプト(make.py / verify_statecross.py)
+├── src/             # make.py / verify_statecross.py / show_ext.py(Extension の単一ソース — 編集はここ)
 └── build/           # 中間生成物(git 無視)
 ```
 
@@ -43,6 +44,8 @@ W(t) = (1-k)·W_captured + k·onehot(target)      k: Fadetime かけて 0→1
 
 - フェード計算は Filter CHOP でなく **absTime ベースの Python プロパティ** —
   headless snap でもライブでも同一挙動(=フェード中の絵を機械検証できる)。
-- verify は「Goto 前後で重みベクトルが不変(連続)」「重み合計=1」を毎回機械検査。
+- verify は「GotoState 前後で重みベクトルが不変(連続)」「重み合計=1」に加え、
+  コード原則の構造検査(Extension に自己スケジュールが無い/heartbeat 配線/
+  範囲外 Weight=0)を毎回機械検査。
 - 動画の差し替えは cues table と screen 内 mv0-4 の file。playmode は locked
   (タイムライン同期・決定的)。実時間の独立クロック再生は `playmode='sequential'` に。

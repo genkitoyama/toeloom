@@ -126,6 +126,55 @@ toeloom livesync out.toe                                            # ③ 保存
 - **Table DAT のセル**: `"table_spec": {"rows": [[...], ...]}`(TD が authoring)。
 - 詳細はソースの docstring(`src/toeloom/patch.py` が文法の一次ソース)。
 
+## Python API — レシピと規模拡大
+
+~10-20 op を超える規模は spec を手書きせず、**検証済みレシピ**でモジュールを組んで合成する:
+
+```python
+from toeloom import recipes as R
+from toeloom.weave import build_and_verify
+
+logic = R.logic_comp("logic", "ShowExt", CODE, external="src/show_ext.py",
+                     state_rows=[["index", "0"]], heartbeat_every=30)
+spec = R.mvvm_compose(
+    "show", model=logic,
+    commands=R.command_buttons("commands", ["Next"]),
+    viewmodels=[R.control_panel("control", [...])], views=[screen],
+    wires=[{"to": "screen", "in": "vm", "from": "signals/vmOut"}],
+    exports=["screen/out1"],
+    overview=("show", "ネットワーク上部のヘッダーボックスに出る説明"))
+build_and_verify(spec, "show.toe", verify_snippet)
+```
+
+- `recipes.py` = 実機検証済みのパターン部品(instancing / feedback / orbit_cam /
+  audio_bands / movie / OSC / MIDI / GLSL / text / ABデッキ / beat / annotate /
+  MVVM 一式)。ハマりどころはコードに封じ込め済み — docstring が罠の一次ソース。
+- 実例: [`examples/statecross/`](./examples/statecross/) — MVVM 状態機械+動画
+  クロスフェード(`src/make.py` で再生成。設計解説は同ディレクトリの README)。
+
+## 生成コードの規約(house rules)
+
+生成された .toe を「人が開いて読める・手で直せる」ものにするためのルール。
+プロンプト頼みではなく**全部コード化**されている:
+
+- **状態を持つ作品は MVVM 構成**: `R.mvvm_compose()` が以下を自動適用 —
+  1行フロー配置(Command→Model→ViewModel→View→out)、**役割色**
+  (Model=青 / Command=赤 / ViewModel=緑 / View=橙 — COMP ノード色と Annotate
+  囲みボックスが同色)、モジュールごとの説明ボックス(上=説明文/下=ノード)、
+  全体ヘッダーボックス。
+- **コード原則4か条**(ガードより配置):
+  ①状態は op に、計算は Python に、**時間も op に**(Extension は run() で
+  自己スケジュールしない — `R.heartbeat()` が op 側から Tick を呼ぶので
+  再init でハートビートが増殖しない)
+  ②境界は total・内部は fail-fast(式から毎cook 呼ばれる API は範囲外→既定値)
+  ③依存は一方向(View→VM→Model)
+  ④ガードを書きたくなったらそれは toeloom の仕事(recipes/lint/skeleton へ昇格)。
+- **Extension のコード**: `R.extension_skeleton()` の骨格から始め、`external` .py で
+  単一ソース化(TD が live sync、不在時は焼き込みキャッシュで動く)。promoted API は
+  完全な英単語(`Weight`/`GotoState` — `W`/`Goto` のような省略名禁止)。
+- ネットワークの説明は **Annotate コメントボックス**(`R.annotate()` — TD authoring
+  済みテンプレートの graft)。ノード下の op comment は既定では使わない。
+
 ## 設計判断
 
 **fail-closed** — `.toe` 生成は「生成は通るのにロードで無言で壊れる」罠だらけなので、
