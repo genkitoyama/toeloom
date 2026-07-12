@@ -82,6 +82,23 @@ def run(OUT):
     res['ext_file_par'] = dat.par.file.eval()
     res['ext_code_loaded'] = 'class ShowExt' in dat.text
 
+    # promoted APIs called from exprs are TOTAL: out-of-range -> 0.0, no raise
+    res['weight_out_of_range_is_zero'] = (logic.Weight(99) == 0.0
+                                          and logic.Weight(-1) == 0.0)
+
+    # zombie-tick guard: after a re-init the ORPHANED instance's Tick must
+    # die quietly (no reschedule, no state mutation) — without the guard every
+    # live file-save adds another heartbeat on the same state table
+    old_ext = logic.ext.ShowExt
+    logic.par.reinitextensions.pulse()
+    new_ext = logic.ext.ShowExt
+    res['reinit_swaps_instance'] = new_ext is not old_ext
+    state_before = logic.State
+    pending_before = len(runs)
+    old_ext.Tick()
+    res['zombie_tick_dies'] = (len(runs) == pending_before
+                               and logic.State == state_before)
+
     errs = []
     def walk(o):
         for c in o.children:

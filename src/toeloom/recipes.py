@@ -163,6 +163,54 @@ def mvvm_compose(name, model, views, commands=None, viewmodels=None,
     return spec
 
 
+# ---------------------------------------------------------------- MVVM: extension skeleton
+def extension_skeleton(class_name, tick=True, tick_frames=30):
+    """Canonical starting point for Model Extension code (returns source to
+    grow from / write to the `external` .py). Encodes the live-edit traps:
+
+      - **re-init multiplies run() heartbeats**: saving the synced .py or
+        pulsing Re-Init creates a NEW instance while the OLD chain keeps
+        firing (sharing the same tables via ownerComp -> auto-advance runs
+        N times too fast). Each Tick first checks it still IS the current
+        extension (`ownerComp.ext.<Class> is self`) and dies quietly
+        otherwise — never runs.kill (that hangs snap/verify contexts).
+      - **promoted APIs called from exprs must be TOTAL**: an exception
+        surfaces as a node error on every consumer — return a default
+        (0.0, '') for out-of-range input instead of raising.
+      - **instance attributes are transient** (reset on re-init) — persist
+        what matters in a state Table DAT.
+    """
+    doc = ('\t"""Model: <one line on the domain>. Promoted methods are the\n'
+           "\tuse cases; durable state lives in the `state` table (instance\n"
+           '\tattributes reset when the extension re-initializes)."""\n')
+    head = ("class %s:\n" % class_name) + doc + "\n"
+    if not tick:
+        return head + (
+            "\tdef __init__(self, o):\n"
+            "\t\tself.ownerComp = o\n")
+    return head + (
+        "\tTICK_FRAMES = %d%s\n"
+        "\n"
+        "\tdef __init__(self, o):\n"
+        "\t\tself.ownerComp = o\n"
+        "\t\trun(\"args[0].Tick()\", self, delayFrames=self.TICK_FRAMES)\n"
+        "\n"
+        "\tdef _is_current(self):\n"
+        "\t\t# False on instances orphaned by a re-init -- their run() chains\n"
+        "\t\t# must die quietly (never runs.kill; see the td-tool checklist)\n"
+        "\t\treturn self.ownerComp.ext.%s is self\n"
+        "\n"
+        "\tdef Tick(self):\n"
+        "\t\tif not self._is_current():\n"
+        "\t\t\treturn\n"
+        "\t\ttry:\n"
+        "\t\t\tpass  # periodic work here (read knobs, advance state, ...)\n"
+        "\t\tfinally:\n"
+        "\t\t\trun(\"args[0].Tick()\", self, delayFrames=self.TICK_FRAMES)\n"
+        % (tick_frames, "                    # heartbeat period (~0.5s at 60fps)",
+           class_name))
+
+
 # ---------------------------------------------------------------- MVVM: model + commands
 def logic_comp(node, class_name, code, external=None, state_rows=None, tile=None):
     """The MODEL of an MVVM-structured show: a COMP holding the domain logic
