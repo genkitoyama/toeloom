@@ -54,7 +54,8 @@ toeloom snap  demo.toe /project1/demo/out1 --frames 30,150   # 見た目を PNG 
 |---|---|---|
 | `toeloom lint spec.json` | 構造/型/param/参照の検証。**カタログ不在・未知型はエラー** | 不要 |
 | `toeloom build spec.json out.toe` | lint→(cparm/table authoring)→expand→patch→collapse→**生存照合** | CLI のみ*/一部起動 |
-| `toeloom verify out.toe [snippet.py]` | headless TD で snippet(既定=全ノードエラー走査)を実行 | 起動 |
+| `toeloom build spec.json out.tox` | 同じ spec を**単体部品(.tox)**として出力 — 唯一のトップCOMPがルートになり、既存プロジェクトにドラッグして使える | CLI のみ*/一部起動 |
+| `toeloom verify out.toe [snippet.py]` | headless TD で snippet(既定=全ノードエラー走査)を実行(`.tox` は /project1 に loadTox してから) | 起動 |
 | `toeloom snap out.toe /path/top --frames 30,150` | 実機で回して TOP→PNG(+ピクセル統計) | 起動 |
 | `toeloom png out.png` | PNG のピクセル実測(白飛び/全消え判定) | 不要 |
 | `toeloom probe snippet.py` | `run(OUT)` snippet を素の scaffold で実行(API 調査) | 起動 |
