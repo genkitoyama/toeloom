@@ -5,7 +5,7 @@
 Fadetime 秒(既定 1s)のクロスフェード。
 
 ```
-logic(Model)      ShowExt: State / W(i)=動画iの重み / Next() / Tick()
+logic(Model)      ShowExt: State / Weight(i)=動画iの重み / Next() / GotoState() / Tick()
                   state table(現在状態) + cues table(状態→動画 — 行を足せば状態が増える)
 commands(Command) Next ボタン → chopexec → logic.Next()
 control(VM)       Auto / Holdtime / Fadetime つまみ

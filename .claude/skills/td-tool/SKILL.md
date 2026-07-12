@@ -71,6 +71,7 @@ CLI = `/Users/tozangenki/Documents/dev/toeloom/.venv/bin/toeloom`、
 | **Command** | 入力→Model の**唯一の**逆方向経路: ボタン/OSC/MIDI → chopexec → `op('../logic').Method()` | `command_buttons()` |
 
 - **組み立ては `R.mvvm_compose(name, model=, commands=, viewmodels=[], views=[], wires=, exports=, overview=(題,説明))` — house rules が全部コードで自動適用される**: 1行フロー配置(Command→Model→VM→View→out)・役割色(`R.MVVM_COLORS`: Model=青/Command=赤/ViewModel=緑/View=橙、ノード色と囲みボックス同色)・モジュールごとの Annotate 囲みボックス(上=説明文/下=ノード、重なりなし)・全体ヘッダー。各モジュール dict に `note`(ボックス本文・日本語可)と任意 `title` を付けるだけ。手動で並べない。
+- **Extension の命名規約**: promoted API は完全な英単語(`Weight`/`GotoState`/`StateName` — `W`/`Goto` のような省略・頭文字にしない)。private ヘルパと属性も説明的に(`_state_table()`/`_fade_progress()`/`_fade_from_weights` — `_t()`/`_k()`/`_from` のような1〜2文字・曖昧名は禁止)。例外は TD 慣用の `Tick`(ハートビート)と Command ボタン名に一致させるメソッド(`Next` 等 — cparm 命名規則に縛られる)。読み手は補完なしの TD テキストエディタでコードを読む前提で。
 - ロジックが数百行に育ったら Model の中で Clean Architecture の依存規則を適用: 純粋 Python を `external` .py に出し(**TD 非依存=単体テスト可能**)、TD API に触る面を Extension に薄く残す。
 - 実例: `toeloom/tests/test_integration.py` の `build_mvvm_spec()`(最小形)と `toeloom/examples/statecross/`(状態機械+動画クロスフェード — absTime 計算の Cross プロパティで**フェードを snap で機械検証できる**実戦形)。
 

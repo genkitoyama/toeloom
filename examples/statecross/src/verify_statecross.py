@@ -6,7 +6,7 @@ def run(OUT):
     btns = op(base + '/commands/btns')
 
     def weights():
-        return [round(logic.W(i), 6) for i in range(logic.NumVideos)]
+        return [round(logic.Weight(i), 6) for i in range(logic.NumVideos)]
 
     # Model: initial state
     res['num_states'] = logic.NumStates

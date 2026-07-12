@@ -9,24 +9,24 @@ class ShowExt:
 
 	def __init__(self, o):
 		self.ownerComp = o
-		v = self._video(self.State)
-		self._from = [1.0 if i == v else 0.0 for i in range(self.NumVideos)]
-		self._target = v
+		v = self._video_index(self.State)
+		self._fade_from_weights = [1.0 if i == v else 0.0 for i in range(self.NumVideos)]
+		self._target_video = v
 		self._fade_start = absTime.seconds
-		self._since = absTime.seconds
+		self._state_entered_at = absTime.seconds
 		run("args[0].Tick()", self, delayFrames=30)
 
-	def _t(self):
+	def _state_table(self):
 		return self.ownerComp.op('state')
 
-	def _ctl(self):
+	def _knobs(self):
 		return self.ownerComp.op('../control')
 
-	def _video(self, st):
-		return int(self.ownerComp.op('cues')[int(st) + 1, 1])
+	def _video_index(self, state):
+		return int(self.ownerComp.op('cues')[int(state) + 1, 1])
 
-	def _k(self):
-		fade = max(0.05, float(self._ctl().par.Fadetime))
+	def _fade_progress(self):
+		fade = max(0.05, float(self._knobs().par.Fadetime))
 		return min(1.0, (absTime.seconds - self._fade_start) / fade)
 
 	@property
@@ -40,38 +40,38 @@ class ShowExt:
 
 	@property
 	def State(self):
-		return int(self._t()['index', 1])
+		return int(self._state_table()['index', 1])
 
 	@property
 	def StateName(self):
 		return str(self.ownerComp.op('cues')[self.State + 1, 0])
 
-	def W(self, i):
+	def Weight(self, i):
 		"""Mix weight of video i, linearly fading from the captured vector
 		toward the target's one-hot. Sum over i is always exactly 1."""
-		k = self._k()
-		tgt = 1.0 if int(i) == self._target else 0.0
-		return self._from[int(i)] * (1.0 - k) + tgt * k
+		k = self._fade_progress()
+		tgt = 1.0 if int(i) == self._target_video else 0.0
+		return self._fade_from_weights[int(i)] * (1.0 - k) + tgt * k
 
-	def Goto(self, st):
-		"""Switch to state st. Captures the CURRENT weights as the new fade
+	def GotoState(self, state):
+		"""Switch to `state`. Captures the CURRENT weights as the new fade
 		origin, so a mid-fade call retargets the blend without any jump."""
-		st = int(st) % self.NumStates
-		self._from = [self.W(i) for i in range(self.NumVideos)]
-		self._target = self._video(st)
+		state = int(state) % self.NumStates
+		self._fade_from_weights = [self.Weight(i) for i in range(self.NumVideos)]
+		self._target_video = self._video_index(state)
 		self._fade_start = absTime.seconds
-		self._t()['index', 1] = st
-		self._since = absTime.seconds
+		self._state_table()['index', 1] = state
+		self._state_entered_at = absTime.seconds
 
 	def Next(self):
-		self.Goto(self.State + 1)
+		self.GotoState(self.State + 1)
 
 	def Tick(self):
 		# auto-advance heartbeat (~0.5s). Suppress by turning the Auto knob
 		# off -- never kill the run chain itself.
 		try:
-			if int(self._ctl().par.Auto) and \
-					absTime.seconds - self._since >= float(self._ctl().par.Holdtime):
+			if int(self._knobs().par.Auto) and \
+					absTime.seconds - self._state_entered_at >= float(self._knobs().par.Holdtime):
 				self.Next()
 		finally:
 			run("args[0].Tick()", self, delayFrames=30)

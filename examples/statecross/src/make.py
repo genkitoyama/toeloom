@@ -78,7 +78,7 @@ def build_spec():
     for i in range(N_VIDEOS):
         weight_chans["const%dname" % (i + 1)] = "w%d" % i
         weight_chans["const%dvalue" % (i + 1)] = {
-            "expr": "op('../logic').W(%d)" % i, "default": 1 if i == 0 else 0}
+            "expr": "op('../logic').Weight(%d)" % i, "default": 1 if i == 0 else 0}
     signals = {"node": "signals", "type": "COMP:base",
                "title": "ViewModel: 信号",
                "note": "Model の状態を CHOP チャンネル化(state, w0..w4=各動画の重み)",
