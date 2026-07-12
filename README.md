@@ -59,9 +59,35 @@ toeloom snap  demo.toe /project1/demo/out1 --frames 30,150   # 見た目を PNG 
 | `toeloom png out.png` | PNG のピクセル実測(白飛び/全消え判定) | 不要 |
 | `toeloom probe snippet.py` | `run(OUT)` snippet を素の scaffold で実行(API 調査) | 起動 |
 | `toeloom harvest` | 型/param カタログを再収穫+差分レポート | 起動 |
+| `toeloom livesync out.toe` | **開いている TD** を保存→動かしたつまみを回収(下記「ライブ微調整」) | 開いている TD |
 
 *`cparm_spec`/`table_spec` を含む spec は authoring のため TD を1回起動する。
-ユーザーの TD が起動中のときは(多重起動を避けるため)TD を使う操作を拒否/スキップする。
+ユーザーの TD が起動中のときは(多重起動を避けるため)TD を使う操作を拒否/スキップする
+(例外は `livesync` — こちらは逆に、開いている TD が相手)。
+
+## ライブ微調整(TD を開いたまま)— touchdesigner-mcp 連携
+
+生成(バッチ・spec が真実)の対になる**ライブ側**は
+[touchdesigner-mcp](https://github.com/8beeeaaat/touchdesigner-mcp)
+(MCP サーバー、WebServer DAT 経由・既定 port 9981)に任せ、toeloom は両端だけを持つ:
+
+```bash
+toeloom build spec.json out.toe --mcp ~/apps/touchdesigner-mcp-td   # ① 同梱して生成
+# ② TD で開く → AI が MCP ツールで param を微調整(人がつまみを触るのも自由)
+toeloom livesync out.toe                                            # ③ 保存→つまみ回収
+```
+
+- `--mcp` は `mcp_webserver_base` COMP を **external tox 参照**で同梱する。`.toe` には焼かない
+  ので、[releases](https://github.com/8beeeaaat/touchdesigner-mcp/releases/latest) の
+  `touchdesigner-mcp-td.zip` 展開フォルダを差し替えれば生成済み `.toe` も追従する。
+  場所は `$TD_MCP_TOX` でも指定可。
+- `livesync` は開いている TD に `project.save()` を打ち込み(**保存先パス照合つき** — 別の
+  プロジェクトが開いていたら誤収穫せず中断)、動かしたつまみを kwarg 名つきで回収する。
+- つまみ回収は `.toe` ingest に乗るため、ingest 移植までは td-json-net の `toedir/knobs.py`
+  へ自動ブリッジする(`$TD_JSON_NET` で位置を上書き可)。
+- 運用は2モードの行き来: **生成/verify/snap は TD を閉じて、微調整は開いて**。
+  touchdesigner-mcp は tox↔サーバーのバージョン一致を毎呼び出しで検査する
+  (詳細は `src/toeloom/mcp.py` の docstring)。
 
 ## spec 文法(要点)
 
@@ -111,12 +137,14 @@ override は `--force` / `--allow-build-mismatch` で明示的に。
 `patch.py`/`weave.py`(バックエンド)だけで、spec・検証ループ・カタログは生き残る。
 本リポジトリはそれまでの橋渡し。
 
-## v0.2 ロードマップ
+## ロードマップ
 
-- recipes(検証済みパターン関数)+ compose(モジュール合成)の移植
-- ingest(既存 .toe → spec、バイト一致 round-trip)
+recipes+compose の移植、GitHub Actions CI、`toeloom params`、touchdesigner-mcp 連携
+(ライブ微調整)は完了済み。残り:
+
+- ingest(既存 .toe → spec、バイト一致 round-trip)— `livesync` のつまみ回収の
+  ネイティブ化(td-json-net ブリッジの撤去)もここに乗る
 - regress(ゴールデンイメージ回帰)+ `.tox` 出力
-- GitHub Actions CI(TD 不要テストは全部そのまま CI で走る)
 - Windows 対応(`td.py` 先頭のプラットフォームブロック差し替えのみで済む設計)
 
 ## 開発
