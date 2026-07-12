@@ -3,6 +3,8 @@
 
     python3 -m unittest discover -s tests
 """
+import contextlib
+import io
 import json
 import os
 import tempfile
@@ -114,19 +116,36 @@ def _closed_port():
     return port
 
 
+_DBG = "20260712_09:27:01.1 [DEBUG]\tScript evaluated. Raw result: None\n"
+
+
 class TestExecPython(unittest.TestCase):
-    def test_roundtrip(self):
+    def test_roundtrip_live_shape(self):
+        # what the real tox returns: result IS the evaluated value, and
+        # stdout carries the tox's own [DEBUG] log lines (実機 e2e で確認)
         srv = _serve({"success": True, "error": None,
-                      "data": {"result": {"value": None}, "stdout": "/tmp/x.toe\n"}})
+                      "data": {"result": "/tmp/x.toe", "stdout": _DBG}})
         try:
             r = M.exec_python("project.save()", port=srv.server_address[1])
         finally:
             srv.shutdown()
             srv.server_close()
         self.assertTrue(r["success"])
-        self.assertEqual(r["stdout"].strip(), "/tmp/x.toe")
+        self.assertEqual(r["value"], "/tmp/x.toe")
         self.assertEqual(_Handler.last_path, "/api/td/server/exec")
         self.assertEqual(_Handler.last_body, {"script": "project.save()"})
+
+    def test_roundtrip_spec_shape(self):
+        # the upstream OpenAPI spec wraps it as {"result": {"value": ...}}
+        srv = _serve({"success": True, "error": None,
+                      "data": {"result": {"value": 42}, "stdout": ""}})
+        try:
+            r = M.exec_python("6*7", port=srv.server_address[1])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+        self.assertTrue(r["success"])
+        self.assertEqual(r["value"], 42)
 
     def test_unreachable_is_soft_error(self):
         r = M.exec_python("1+1", port=_closed_port(), timeout=2.0)
@@ -135,13 +154,17 @@ class TestExecPython(unittest.TestCase):
 
 
 class TestLivesyncCLI(unittest.TestCase):
-    def _fake_td_json_net(self, tmp, rc=0):
-        """A fake td-json-net checkout whose knobs.py just echoes."""
+    def _fake_td_json_net(self, tmp):
+        """A fake td-json-net checkout with an importable knobs module."""
         root = Path(tmp) / "td-json-net"
         (root / "toedir").mkdir(parents=True)
         (root / "toedir" / "knobs.py").write_text(
-            "import sys\nprint('knobs: fake-harvest', sys.argv[1])\n"
-            "sys.exit(%d)\n" % rc, encoding="utf-8")
+            "def knob_values(src, at='project1'):\n"
+            "    return {'project1/demo':\n"
+            "            [{'knob': 'Gain', 'kwarg': 'gain', 'value': 0.42}],\n"
+            "            'project1/mcp_webserver_base':\n"
+            "            [{'knob': 'Port', 'kwarg': 'port', 'value': 9981}]}\n",
+            encoding="utf-8")
         return root
 
     def test_blocked_when_td_unreachable(self):
@@ -156,8 +179,23 @@ class TestLivesyncCLI(unittest.TestCase):
             toe = Path(tmp) / "x.toe"
             toe.write_bytes(b"toe")
             srv = _serve({"success": True, "error": None,
-                          "data": {"result": {"value": None},
-                                   "stdout": "/somewhere/else.toe\n"}})
+                          "data": {"result": "/somewhere/else.toe",
+                                   "stdout": _DBG}})
+            try:
+                rc = cli.main(["livesync", str(toe),
+                               "--port", str(srv.server_address[1])])
+            finally:
+                srv.shutdown()
+                srv.server_close()
+            self.assertEqual(rc, 1)
+
+    def test_blocked_when_no_path_reported(self):
+        # save succeeded but TD reported no path -> fail closed
+        with tempfile.TemporaryDirectory() as tmp:
+            toe = Path(tmp) / "x.toe"
+            toe.write_bytes(b"toe")
+            srv = _serve({"success": True, "error": None,
+                          "data": {"result": None, "stdout": _DBG}})
             try:
                 rc = cli.main(["livesync", str(toe),
                                "--port", str(srv.server_address[1])])
@@ -171,13 +209,14 @@ class TestLivesyncCLI(unittest.TestCase):
             toe = Path(tmp) / "x.toe"
             toe.write_bytes(b"toe")
             srv = _serve({"success": True, "error": None,
-                          "data": {"result": {"value": None},
-                                   "stdout": str(toe) + "\n"}})
+                          "data": {"result": str(toe), "stdout": _DBG}})
             old = os.environ.get("TD_JSON_NET")
             os.environ["TD_JSON_NET"] = str(self._fake_td_json_net(tmp))
+            buf = io.StringIO()
             try:
-                rc = cli.main(["livesync", str(toe),
-                               "--port", str(srv.server_address[1])])
+                with contextlib.redirect_stdout(buf):
+                    rc = cli.main(["livesync", str(toe),
+                                   "--port", str(srv.server_address[1])])
             finally:
                 srv.shutdown()
                 srv.server_close()
@@ -186,6 +225,10 @@ class TestLivesyncCLI(unittest.TestCase):
                 else:
                     os.environ["TD_JSON_NET"] = old
             self.assertEqual(rc, 0)
+            out = buf.getvalue()
+            self.assertIn("project1/demo", out)             # user knob reported
+            self.assertIn("gain", out)
+            self.assertNotIn("mcp_webserver_base", out)     # infra cparm filtered
 
     def test_bridge_blocked_without_td_json_net(self):
         with tempfile.TemporaryDirectory() as tmp:

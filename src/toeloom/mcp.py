@@ -107,9 +107,12 @@ def exec_python(script, host=DEFAULT_HOST, port=DEFAULT_PORT, timeout=15.0):
                 "error": "cannot reach mcp_webserver_base (%s): %s — open the "
                          "project in TD and check the tox / port" % (url, e)}
     data = payload.get("data") or {}
-    result = data.get("result") or {}
+    # the live tox returns the evaluated value directly in "result"; the
+    # OpenAPI spec wraps it as {"result": {"value": ...}} — accept both
+    result = data.get("result")
+    value = result.get("value") if isinstance(result, dict) else result
     return {"success": bool(payload.get("success")),
-            "value": result.get("value"),
+            "value": value,
             "stdout": data.get("stdout", "") or "",
             "stderr": data.get("stderr", "") or "",
             "error": payload.get("error")}

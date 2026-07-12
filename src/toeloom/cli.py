@@ -175,41 +175,71 @@ def _knobs_bridge(toe, at):
     port lands, then replace this with a native call."""
     import os
     import subprocess
+    from . import mcp as mcp_mod
     root = os.environ.get("TD_JSON_NET")
     cand = (Path(root).expanduser() if root
             else Path(__file__).resolve().parents[2].parent / "td-json-net")
-    knobs_py = cand / "toedir" / "knobs.py"
-    if not knobs_py.is_file():
+    toedir = cand / "toedir"
+    if not (toedir / "knobs.py").is_file():
         print("BLOCKED: knob harvest needs .toe ingest, which toeloom lacks "
               "so far, and td-json-net was not found at %s "
               "(set $TD_JSON_NET to its checkout)" % cand)
         return 1
-    r = subprocess.run([sys.executable, str(knobs_py), str(toe), "--at", at],
+    code = ("import sys, json; sys.path.insert(0, sys.argv[1]); import knobs; "
+            "print(json.dumps(knobs.knob_values(sys.argv[2], at=sys.argv[3])))")
+    r = subprocess.run([sys.executable, "-c", code, str(toedir), str(toe), at],
                        capture_output=True, text=True)
-    print((r.stdout or "").rstrip())
     if r.returncode:
+        print((r.stdout or "").rstrip())
         print((r.stderr or "").rstrip())
-    return r.returncode
+        return r.returncode
+    try:
+        values = json.loads(r.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        print("BLOCKED: unexpected knobs.py output:\n%s" % r.stdout)
+        return 1
+    # the bundled mcp COMP's own cparms (Port etc.) are infrastructure,
+    # not user knobs — keep them out of the report
+    values = {p: ks for p, ks in values.items()
+              if p.rsplit("/", 1)[-1] != mcp_mod.NODE_NAME}
+    if not values:
+        print("knobs: nothing moved (all defaults)")
+        return 0
+    print("knobs: %d module(s) tuned" % len(values))
+    for path, ks in values.items():
+        print("  %s" % path)
+        for k in ks:
+            print("    %-12s = %-10s (kwarg: %s)"
+                  % (k["knob"], json.dumps(k["value"], ensure_ascii=False),
+                     k["kwarg"]))
+    return 0
 
 
 def cmd_livesync(args):
     from . import mcp as mcp_mod
     toe = Path(args.toe).expanduser()
     if not args.no_save:
+        # the last line is an EXPRESSION: the tox evaluates it and hands the
+        # string back in result — stdout is polluted with the tox's own
+        # [DEBUG] log lines, so never parse the path out of stdout
         r = mcp_mod.exec_python(
-            "project.save()\nprint(project.folder + '/' + project.name)",
+            "project.save()\nproject.folder + '/' + project.name",
             host=args.host, port=args.port)
         if not r["success"]:
             print("BLOCKED: %s" % (r["error"] or r["stderr"] or "exec failed"))
             print("  (save manually in TD, then re-run with --no-save)")
             return 1
-        lines = (r["stdout"] or "").strip().splitlines()
-        saved = lines[-1] if lines else ""
-        if saved and Path(saved).expanduser().resolve() != toe.resolve():
+        saved = r["value"] if isinstance(r["value"], str) else ""
+        if not saved:
+            print("BLOCKED: saved, but TD did not report the project path "
+                  "(unexpected touchdesigner-mcp response shape)")
+            print("  (verify what TD has open, then re-run with --no-save)")
+            return 1
+        if Path(saved).expanduser().resolve() != toe.resolve():
             print("BLOCKED: the open TD saved a different file: %s" % saved)
             print("  (refusing to harvest %s — stale knob values)" % toe)
             return 1
-        print("saved -> %s" % (saved or toe))
+        print("saved -> %s" % saved)
     if not toe.exists():
         sys.exit("no such .toe: %s" % toe)
     return _knobs_bridge(toe, args.at)
