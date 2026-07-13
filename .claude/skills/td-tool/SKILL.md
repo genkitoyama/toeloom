@@ -7,9 +7,9 @@ description: Generate a real, working TouchDesigner .toe from a short natural-la
 
 人間は「何をする道具か」を数行で書くだけ。**op選択・param名・配線・Extension構造・Python・カスタムパラメータ・式参照**は全部こちらが補い、**実機TDで検証して、エラーが出たら直す**まで回す。
 
-ツールチェーンは **toeloom**(`/Users/tozangenki/Documents/dev/toeloom`)。
-CLI = `/Users/tozangenki/Documents/dev/toeloom/.venv/bin/toeloom`、
-ライブラリ利用(make.py 等)は同 venv の python で `from toeloom import ...`。
+ツールチェーンは **toeloom** リポジトリ(このスキルはその `.claude/skills/` にもコピーがある。
+作業ディレクトリがリポジトリ外なら場所はメモリ参照)。以下 CLI = リポジトリ直下の
+`.venv/bin/toeloom`、ライブラリ利用(make.py 等)は同 venv の python で `from toeloom import ...`。
 
 | コマンド / API | 役割 | TD |
 |---|---|---|
