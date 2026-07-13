@@ -28,7 +28,7 @@ swaps some visible layer — measured as 20-36 luma jumps vs a 4-9 fade rate.)
 Weights are computed in Python from absTime (not a Filter CHOP) — verifiable
 headless in snaps AND identical live.
 
-    /Users/tozangenki/Documents/dev/toeloom/.venv/bin/python src/make.py
+    ../../.venv/bin/python src/make.py     (run from examples/statecross/)
 """
 import json
 import sys
